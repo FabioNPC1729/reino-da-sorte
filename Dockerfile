@@ -12,9 +12,7 @@ COPY server.js ./
 COPY lib ./lib
 COPY public ./public
 
-RUN mkdir -p /app/data && chown -R node:node /app
-
-USER node
+RUN mkdir -p /app/data
 
 EXPOSE 3000
 VOLUME ["/app/data"]
