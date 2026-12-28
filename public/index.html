@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a0b38">
+<meta name="description" content="Reino da Sorte: gire a roleta, construa sua vila, ataque rivais e dispute eventos online.">
+<title>Reino da Sorte</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div id="authView" class="auth-view">
+  <div class="auth-sky" aria-hidden="true">
+    <span class="float-emoji fe1">🪙</span>
+    <span class="float-emoji fe2">💰</span>
+    <span class="float-emoji fe3">👑</span>
+    <span class="float-emoji fe4">✨</span>
+    <span class="float-emoji fe5">🎁</span>
+    <span class="float-emoji fe6">🪙</span>
+    <div class="cloud c1"></div>
+    <div class="cloud c2"></div>
+    <div class="cloud c3"></div>
+  </div>
+  <div class="auth-inner">
+    <div class="brand">
+      <div class="brand-mark"><span>👑</span></div>
+      <h1 id="authGameName">Reino da Sorte</h1>
+      <p id="authTagline">Gire, construa e domine o reino</p>
+    </div>
+
+    <div class="auth-card">
+      <div id="authMaint" class="maint-note" hidden></div>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth-tab="login" role="tab">Entrar</button>
+        <button type="button" class="auth-tab" data-auth-tab="register" role="tab">Criar conta</button>
+      </div>
+      <form id="authForm" autocomplete="on" novalidate>
+        <label class="form-label" for="authUser">Usuário</label>
+        <div class="field">
+          <span class="field-ico">👤</span>
+          <input id="authUser" name="username" type="text" inputmode="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" placeholder="seu_usuario" required>
+        </div>
+        <div id="authNameWrap" hidden>
+          <label class="form-label" for="authName">Nome de exibição</label>
+          <div class="field">
+            <span class="field-ico">🏷️</span>
+            <input id="authName" name="name" type="text" autocomplete="nickname" maxlength="24" placeholder="Como quer ser chamado?">
+          </div>
+        </div>
+        <label class="form-label" for="authPass">Senha</label>
+        <div class="field">
+          <span class="field-ico">🔒</span>
+          <input id="authPass" name="password" type="password" autocomplete="current-password" maxlength="72" placeholder="mínimo 6 caracteres" required>
+          <button type="button" class="field-eye" id="togglePass" aria-label="Mostrar senha">👁️</button>
+        </div>
+        <div id="authError" class="form-error" role="alert" hidden></div>
+        <button type="submit" class="btn btn-gold btn-block" id="authSubmit">Entrar no reino</button>
+      </form>
+      <div class="or"><span>ou</span></div>
+      <button type="button" class="btn btn-ghost btn-block" id="guestBtn">🎮 Jogar como convidado</button>
+      <p class="auth-terms">Moedas e giros são virtuais e não valem dinheiro real. Aqui não há compras.</p>
+    </div>
+
+    <a href="/admin" class="admin-link">🛠️ Sou administrador do servidor</a>
+    <p class="auth-foot">Feito para jogar no celular • eventos online ao vivo</p>
+  </div>
+</div>
+
+<div id="gameView" class="game-view" hidden>
+  <div class="announce" id="announceBar" hidden>
+    <span class="announce-ico">📢</span>
+    <div class="announce-track"><span id="announceText"></span></div>
+  </div>
+
+  <header class="topbar">
+    <button class="avatar-btn" id="profileBtn" type="button" aria-label="Abrir perfil">
+      <span id="hdrAvatar">🦊</span>
+      <i class="vip-crown" id="vipCrown" hidden>👑</i>
+    </button>
+    <div class="who">
+      <strong id="hdrName">Jogador</strong>
+      <span id="hdrSub">Vila 1 · 0 ⭐</span>
+    </div>
+    <div class="top-right">
+      <div class="online-chip" id="onlineChip" title="Jogadores online agora"><i></i><span id="onlineCount">0</span></div>
+      <button class="icon-btn" id="soundBtn" type="button" aria-label="Som">🔊</button>
+    </div>
+  </header>
+
+  <div class="hud">
+    <div class="res res-coins">
+      <span class="res-ico">🪙</span>
+      <div><small>Moedas</small><strong id="coinsVal">0</strong></div>
+    </div>
+    <div class="res res-spins">
+      <span class="res-ico">⚡</span>
+      <div><small>Giros</small><strong id="spinsVal">0</strong><em id="refillHint"></em></div>
+    </div>
+    <div class="res res-shields">
+      <span class="res-ico">🛡️</span>
+      <div><small>Escudos</small><strong id="shieldsVal">0</strong></div>
+    </div>
+  </div>
+
+  <main class="content" id="content">
+    <section class="panel active" id="tab-game" aria-label="Jogo">
+      <div class="featured-events" id="featuredEvents"></div>
+
+      <div class="slot-stage">
+        <div class="stage-spark s1">✨</div>
+        <div class="stage-spark s2">⭐</div>
+        <div class="stage-spark s3">✨</div>
+        <div class="slot-glow"></div>
+        <div class="slot-machine" id="slotMachine">
+          <div class="slot-head">
+            <span class="slot-logo">👑 <b id="slotGameName">REINO DA SORTE</b></span>
+            <span class="slot-bet" id="slotBetTag">APOSTA x5</span>
+          </div>
+          <div class="reels" id="reels">
+            <div class="reel" data-reel="0"><div class="reel-cell">💰</div></div>
+            <div class="reel" data-reel="1"><div class="reel-cell">🔨</div></div>
+            <div class="reel" data-reel="2"><div class="reel-cell">🐷</div></div>
+          </div>
+          <div class="payline" aria-hidden="true"></div>
+          <div class="slot-foot" id="slotPaytable"></div>
+        </div>
+      </div>
+
+      <div class="result-banner" id="resultBanner">Toque em <b>GIRAR</b> e tente a sorte!</div>
+
+      <div class="spin-zone">
+        <div class="bet-cluster">
+          <button class="bet-btn" id="betDown" type="button" aria-label="Diminuir aposta">−</button>
+          <button class="bet-box" id="betBox" type="button" aria-label="Escolher aposta">
+            <small>APOSTA</small><strong id="betVal">x5</strong>
+          </button>
+          <button class="bet-btn" id="betUp" type="button" aria-label="Aumentar aposta">+</button>
+        </div>
+        <button class="spin-btn" id="spinBtn" type="button">
+          <span class="spin-main">GIRAR</span>
+          <small id="spinSub">1 giro por vez</small>
+        </button>
+      </div>
+
+      <button class="daily-card" id="dailyCard" type="button" hidden>
+        <span class="daily-ico">🎁</span>
+        <span class="daily-text"><strong>Bônus diário disponível!</strong><small id="dailySub">Resgate moedas e giros grátis</small></span>
+        <span class="daily-cta">Resgatar</span>
+      </button>
+
+      <div class="village-card" id="villageCard"></div>
+    </section>
+
+    <section class="panel" id="tab-events" aria-label="Eventos">
+      <div id="eventsList"></div>
+    </section>
+
+    <section class="panel" id="tab-rank" aria-label="Ranking">
+      <div id="rankContent"></div>
+    </section>
+
+    <section class="panel" id="tab-inbox" aria-label="Avisos">
+      <div id="inboxContent"></div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" id="bottomNav" aria-label="Navegação">
+    <button class="nav-btn active" data-tab="game" type="button"><span>🎰</span><small>Jogo</small></button>
+    <button class="nav-btn" data-tab="events" type="button"><span>🎉</span><small>Eventos</small><i class="nav-dot" id="eventsDot" hidden></i></button>
+    <button class="nav-btn" data-tab="rank" type="button"><span>🏆</span><small>Ranking</small></button>
+    <button class="nav-btn" data-tab="inbox" type="button"><span>📥</span><small>Avisos</small><i class="nav-badge" id="inboxBadge" hidden>0</i></button>
+  </nav>
+
+  <div id="maintenanceOverlay" class="overlay maint-overlay" hidden>
+    <div class="maint-box">
+      <div class="maint-emoji">🛠️</div>
+      <h2>Reino em manutenção</h2>
+      <p id="maintMsg">Estamos fazendo melhorias mágicas. Voltamos em instantes!</p>
+      <button type="button" class="btn btn-gold" id="maintRetry">🔄 Tentar novamente</button>
+      <small id="maintStatus">Verificando o servidor...</small>
+    </div>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="broadcastHost" class="broadcast-host" aria-live="polite"></div>
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+<div id="confettiRoot" class="confetti-root" aria-hidden="true"></div>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

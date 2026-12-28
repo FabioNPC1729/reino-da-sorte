@@ -1,0 +1,27 @@
+{
+  "name": "Reino da Sorte",
+  "short_name": "Reino da Sorte",
+  "description": "Gire a roleta, construa sua vila, ataque rivais e dispute eventos online.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0d0620",
+  "theme_color": "#1a0b38",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

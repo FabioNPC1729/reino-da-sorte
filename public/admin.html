@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d0620">
+<meta name="robots" content="noindex,nofollow">
+<title>Painel Admin — Reino da Sorte</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body class="admin-body">
+
+<div id="adminAuth" class="auth-screen">
+  <div class="auth-orbs" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="brand-mark" aria-hidden="true">👑</span>
+      <div>
+        <strong>Painel do Reino</strong>
+        <span>Administração do jogo</span>
+      </div>
+    </div>
+    <h1>Acesso restrito</h1>
+    <p class="auth-lede">Entre com as credenciais de administrador para controlar jogadores, eventos, roleta e configurações.</p>
+    <form id="authForm" class="auth-form" novalidate>
+      <label class="field">
+        <span>Usuário</span>
+        <input id="authUser" name="username" type="text" autocomplete="username" placeholder="admin" required>
+      </label>
+      <label class="field">
+        <span>Senha</span>
+        <input id="authPass" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
+      </label>
+      <div id="authError" class="form-error" role="alert" hidden></div>
+      <button type="submit" class="btn btn-gold btn-block" id="authSubmit">Entrar no painel</button>
+    </form>
+    <div class="auth-foot">
+      <a href="/" class="link">← Voltar para o jogo</a>
+      <small id="authHint">Acesso padrão inicial: <code>admin</code> / <code>admin123</code> — troque a senha em Configurações.</small>
+    </div>
+  </div>
+</div>
+
+<div id="adminShell" class="admin-shell" hidden>
+  <aside class="sidebar" id="sidebar" aria-label="Navegação do painel">
+    <div class="sidebar-brand">
+      <span class="brand-mark" aria-hidden="true">👑</span>
+      <div class="sidebar-brand-text">
+        <strong id="sidebarGameName">Reino da Sorte</strong>
+        <span>Painel Admin</span>
+      </div>
+      <button type="button" class="icon-btn sidebar-close" id="sidebarClose" aria-label="Fechar menu">✕</button>
+    </div>
+    <nav class="side-nav">
+      <button type="button" class="side-link is-active" data-tab="overview"><span class="side-ico">📊</span><span>Visão geral</span></button>
+      <button type="button" class="side-link" data-tab="users"><span class="side-ico">👥</span><span>Jogadores</span><span class="badge" id="navBadgeOnline" hidden>0</span></button>
+      <button type="button" class="side-link" data-tab="events"><span class="side-ico">🎉</span><span>Eventos</span><span class="badge" id="navBadgeEvents" hidden>0</span></button>
+      <button type="button" class="side-link" data-tab="spin"><span class="side-ico">🎰</span><span>Roleta / Giros</span><span class="badge" id="navBadgeForced" hidden>0</span></button>
+      <button type="button" class="side-link" data-tab="broadcast"><span class="side-ico">📣</span><span>Transmissões</span></button>
+      <button type="button" class="side-link" data-tab="config"><span class="side-ico">⚙️</span><span>Configurações</span></button>
+      <button type="button" class="side-link" data-tab="audit"><span class="side-ico">📜</span><span>Auditoria</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <a href="/" target="_blank" rel="noopener" class="side-link side-link-soft"><span class="side-ico">🎮</span><span>Abrir o jogo</span></a>
+      <button type="button" class="side-link side-link-soft" id="logoutBtn"><span class="side-ico">🚪</span><span>Sair do painel</span></button>
+      <div class="sidebar-admin">
+        <span class="dot" id="sseDot"></span>
+        <span id="adminName">admin</span>
+        <span class="muted" id="sseLabel">conectando…</span>
+      </div>
+    </div>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn topbar-menu" id="menuBtn" aria-label="Abrir menu">☰</button>
+      <div class="topbar-title">
+        <h1 id="pageTitle">Visão geral</h1>
+        <p id="pageSubtitle">Acompanhe o reino em tempo real</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="pill pill-live" id="maintenancePill" hidden>🛠️ Manutenção ativa</span>
+        <button type="button" class="btn btn-ghost btn-small" id="refreshBtn">🔄 Atualizar</button>
+      </div>
+    </header>
+
+    <main class="content" id="content">
+
+      <section class="tab-panel is-active" data-panel="overview" aria-label="Visão geral">
+        <div class="stat-grid" id="overviewStats"></div>
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Atividade dos últimos 7 dias</h2>
+                <p class="card-sub">Giros realizados por dia</p>
+              </div>
+              <span class="pill" id="chartTotal">—</span>
+            </div>
+            <div class="chart" id="overviewChart"></div>
+            <div class="chart-foot" id="overviewChartLegend"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Eventos</h2>
+                <p class="card-sub">Ativos, agendados e recentes</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-small" data-goto="events">Gerenciar →</button>
+            </div>
+            <div id="overviewEvents" class="mini-list"></div>
+          </div>
+        </div>
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Feed ao vivo</h2>
+                <p class="card-sub">Últimas ações dos jogadores</p>
+              </div>
+            </div>
+            <div id="overviewFeed" class="feed-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Últimos giros</h2>
+                <p class="card-sub">Resultados registrados na roleta</p>
+              </div>
+            </div>
+            <div id="overviewSpinLogs" class="mini-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="users" aria-label="Jogadores">
+        <div class="card">
+          <div class="toolbar">
+            <div class="search-wrap">
+              <span aria-hidden="true">🔎</span>
+              <input id="userSearch" type="search" placeholder="Buscar por nome, @usuário ou ID…" autocomplete="off">
+            </div>
+            <div class="filter-chips" id="userFilters" role="group" aria-label="Filtrar jogadores">
+              <button type="button" class="chip is-active" data-filter="all">Todos</button>
+              <button type="button" class="chip" data-filter="real">Reais</button>
+              <button type="button" class="chip" data-filter="online">Online</button>
+              <button type="button" class="chip" data-filter="guests">Convidados</button>
+              <button type="button" class="chip" data-filter="vip">VIP</button>
+              <button type="button" class="chip" data-filter="banned">Banidos</button>
+              <button type="button" class="chip" data-filter="bots">Bots</button>
+            </div>
+          </div>
+          <div class="table-meta" id="usersMeta">Carregando jogadores…</div>
+          <div id="usersList" class="users-list"></div>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="events" aria-label="Eventos">
+        <div class="panel-head">
+          <div>
+            <h2>Eventos do reino</h2>
+            <p class="panel-lede">Crie metas de progresso ou torneios com pódio, ative, edite e distribua pontos.</p>
+          </div>
+          <button type="button" class="btn btn-gold" id="newEventBtn">＋ Novo evento</button>
+        </div>
+        <div id="eventsList" class="stack"></div>
+      </section>
+
+      <section class="tab-panel" data-panel="spin" aria-label="Roleta e giros forçados">
+        <div class="grid-two grid-spin">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Forçar resultado da roleta</h2>
+                <p class="card-sub">O próximo giro do jogador (ou de todos) usará estes símbolos.</p>
+              </div>
+            </div>
+            <form id="forcedForm" class="form-grid" novalidate>
+              <label class="field span-2">
+                <span>Alvo</span>
+                <select id="forcedTarget" name="target"><option value="all">Todos os jogadores</option></select>
+              </label>
+              <label class="field">
+                <span>Resultado</span>
+                <select id="forcedPreset" name="preset"></select>
+              </label>
+              <label class="field">
+                <span>Quantidade de giros</span>
+                <input id="forcedCount" name="count" type="number" min="1" max="100" step="1" value="1" required>
+              </label>
+              <div class="field span-2" id="forcedCustomWrap" hidden>
+                <span>Símbolos personalizados (3 rolos)</span>
+                <div class="custom-symbols">
+                  <select id="forcedSym0" aria-label="Símbolo do rolo 1"></select>
+                  <select id="forcedSym1" aria-label="Símbolo do rolo 2"></select>
+                  <select id="forcedSym2" aria-label="Símbolo do rolo 3"></select>
+                </div>
+              </div>
+              <label class="field span-2">
+                <span>Nota interna (opcional)</span>
+                <input id="forcedNote" name="note" type="text" maxlength="100" placeholder="Ex.: prêmio de evento, teste de jackpot…">
+              </label>
+              <div class="forced-preview span-2" id="forcedPreview" aria-live="polite"></div>
+              <div class="form-actions span-2">
+                <button type="submit" class="btn btn-gold">🎰 Programar giro</button>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Giros programados</h2>
+                <p class="card-sub">Ordem de uso: do mais antigo para o mais novo.</p>
+              </div>
+              <span class="pill" id="forcedCountPill">0 ativos</span>
+            </div>
+            <div id="forcedList" class="stack stack-sm"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="broadcast" aria-label="Transmissões">
+        <div class="grid-two">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Enviar transmissão</h2>
+                <p class="card-sub">Aparece na hora para todos os jogadores conectados e fica no feed.</p>
+              </div>
+            </div>
+            <form id="broadcastForm" class="form-grid" novalidate>
+              <label class="field field-icon">
+                <span>Ícone</span>
+                <input id="bcIcon" name="icon" type="text" maxlength="8" value="📣">
+              </label>
+              <label class="field span-2">
+                <span>Título</span>
+                <input id="bcTitle" name="title" type="text" maxlength="60" placeholder="Ex.: Bônus de fim de semana" required>
+              </label>
+              <label class="field span-2">
+                <span>Mensagem <small class="counter" id="bcCounter">0/240</small></span>
+                <textarea id="bcText" name="text" rows="3" maxlength="240" placeholder="Escreva a mensagem que todos verão…" required></textarea>
+              </label>
+              <div class="form-actions span-2">
+                <button type="submit" class="btn btn-gold">📣 Transmitir para todos</button>
+              </div>
+            </form>
+          </div>
+          <div class="stack">
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Aviso no topo do jogo</h2>
+                  <p class="card-sub">Faixa fixa exibida para todos os jogadores.</p>
+                </div>
+              </div>
+              <form id="announcementForm" class="form-grid" novalidate>
+                <label class="field span-2">
+                  <span>Texto do aviso <small class="counter" id="annCounter">0/240</small></span>
+                  <textarea id="annText" rows="3" maxlength="240" placeholder="Ex.: Novo evento começa hoje às 20h!"></textarea>
+                </label>
+                <label class="switch-row span-2">
+                  <input type="checkbox" id="annActive">
+                  <span class="switch-track" aria-hidden="true"></span>
+                  <span class="switch-label"><strong>Exibir aviso</strong><small>Desligue para ocultar sem apagar o texto.</small></span>
+                </label>
+                <div class="form-actions span-2">
+                  <button type="submit" class="btn btn-gold">Salvar aviso</button>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Últimas transmissões</h2>
+                  <p class="card-sub">Mensagens enviadas pelo painel</p>
+                </div>
+              </div>
+              <div id="broadcastRecent" class="feed-list feed-compact"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="config" aria-label="Configurações">
+        <div class="panel-head">
+          <div>
+            <h2>Configurações do reino</h2>
+            <p class="panel-lede">Ajustes globais de economia, roleta, símbolos e manutenção. Algumas mudanças valem para todos na hora.</p>
+          </div>
+        </div>
+        <form id="configForm" novalidate>
+          <div id="configFields" class="stack"></div>
+          <div class="config-savebar">
+            <span class="muted" id="configDirty">Nenhuma alteração pendente</span>
+            <div class="form-actions">
+              <button type="button" class="btn btn-ghost" id="configReload">Descartar</button>
+              <button type="submit" class="btn btn-gold" id="configSubmit">💾 Salvar configurações</button>
+            </div>
+          </div>
+        </form>
+        <div class="card password-card">
+          <div class="card-head">
+            <div>
+              <h2>Senha do administrador</h2>
+              <p class="card-sub">Ao trocar a senha, outras sessões do painel são encerradas.</p>
+            </div>
+          </div>
+          <form id="passwordForm" class="form-grid" novalidate>
+            <label class="field">
+              <span>Senha atual</span>
+              <input id="pwCurrent" type="password" autocomplete="current-password" required>
+            </label>
+            <label class="field">
+              <span>Nova senha</span>
+              <input id="pwNew" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            </label>
+            <label class="field">
+              <span>Confirmar nova senha</span>
+              <input id="pwConfirm" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            </label>
+            <div class="form-actions span-2">
+              <button type="submit" class="btn btn-ghost">🔒 Alterar senha</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="tab-panel" data-panel="audit" aria-label="Auditoria">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Registro de auditoria</h2>
+              <p class="card-sub">Últimas 300 ações administrativas e do sistema.</p>
+            </div>
+            <button type="button" class="btn btn-ghost btn-small" id="auditRefresh">🔄 Atualizar</button>
+          </div>
+          <div id="auditList" class="audit-list"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+<script src="/admin.js" defer></script>
+</body>
+</html>

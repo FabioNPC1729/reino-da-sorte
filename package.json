@@ -1,0 +1,15 @@
+{
+  "name": "reino-da-sorte",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reino da Sorte — jogo online estilo Coin Master com roleta, vila, ataques, eventos e painel administrativo.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node tests/smoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "UNLICENSED"
+}
