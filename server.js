@@ -101,9 +101,24 @@ function seedDatabase(now) {
   game.addFeed(db, { type: 'system', icon: '🏆', text: 'Torneio do Cofre Mágico: 10.000 moedas para o campeão!' }, now - 2000);
 }
 
-function initDb() {
+async function initDb() {
   let loaded = null;
-  try { loaded = store.loadDbFile(); } catch (err) { console.error('[db] Falha ao ler banco existente, criando backup e recomeçando:', err.message); try { fs.copyFileSync(store.DB_FILE, store.DB_FILE + '.broken-' + Date.now()); } catch (e) {} }
+  let loadedFromRemote = false;
+  if (store.isRemoteEnabled()) {
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      try { loaded = await store.loadRemoteDb(); lastErr = null; break; }
+      catch (err) { lastErr = err; console.error('[db] Falha ao ler Upstash (tentativa ' + attempt + '/5):', err.message); await new Promise((r) => setTimeout(r, 2000)); }
+    }
+    if (lastErr) throw new Error('Não foi possível carregar o banco do Upstash: ' + lastErr.message);
+    if (loaded) {
+      loadedFromRemote = true;
+      console.log('[db] Banco carregado do Upstash (' + Object.keys(loaded.users || {}).length + ' contas).');
+    }
+  }
+  if (!loaded) {
+    try { loaded = store.loadDbFile(); } catch (err) { console.error('[db] Falha ao ler banco existente, criando backup e recomeçando:', err.message); try { fs.copyFileSync(store.DB_FILE, store.DB_FILE + '.broken-' + Date.now()); } catch (e) {} }
+  }
   const now = Date.now();
   if (loaded && loaded.users && loaded.config) {
     db = loaded;
@@ -126,8 +141,8 @@ function initDb() {
     for (const [key, s] of Object.entries(db.sessions)) {
       if (!s || s.exp < now) { delete db.sessions[key]; sessionsChanged = true; }
     }
-    if (sessionsChanged) store.saveDb(db);
-    console.log('[db] Banco carregado de ' + store.DB_FILE + ' (' + Object.keys(db.users).length + ' contas).');
+    if (sessionsChanged || (store.isRemoteEnabled() && !loadedFromRemote)) saveDb();
+    console.log('[db] Banco carregado (' + Object.keys(db.users).length + ' contas) — origem: ' + (loadedFromRemote ? 'Upstash' : store.DB_FILE) + '.');
     return;
   }
 
@@ -147,9 +162,8 @@ function initDb() {
     dailyStats: {}
   };
   seedDatabase(now);
-  store.ensureDataDir();
-  store.saveDb(db);
-  console.log('[db] Banco novo criado em ' + store.DB_FILE + '.');
+  saveDb();
+  console.log('[db] Banco novo criado' + (store.isRemoteEnabled() ? ' e enviado para o Upstash.' : ' em ' + store.DB_FILE + '.'));
   console.log('[admin] Usuário inicial: ' + ADMIN_USER + (ADMIN_PASS === 'admin123' ? ' | senha padrão: admin123 (troque no painel!)' : ' | senha definida por ADMIN_PASSWORD'));
 }
 
@@ -519,7 +533,8 @@ async function handlePlayerApi(req, res, pathname, urlObj) {
   }
 
   if (method === 'GET' && pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, status: 'online', players: Object.keys(db.users).length, online: onlineCount(), uptime: Math.round(process.uptime()) });
+    const st = store.remoteInfo();
+    return sendJson(res, 200, { ok: true, status: 'online', players: Object.keys(db.users).length, online: onlineCount(), uptime: Math.round(process.uptime()), storage: { mode: st.mode, pending: st.pending, lastSyncAt: st.lastSyncAt } });
   }
 
   if (method === 'POST' && pathname === '/api/auth/register') {
@@ -1291,50 +1306,62 @@ async function handleRequest(req, res) {
 /* Boot                                                                */
 /* ------------------------------------------------------------------ */
 
-initDb();
-try {
-  const now = Date.now();
-  const r = game.processEvents(db, now);
-  if (r.changed) saveDb();
-} catch (err) { console.error('[boot] Falha ao processar eventos:', err.message); }
-
 const server = http.createServer((req, res) => { handleRequest(req, res); });
 server.timeout = 0;
 server.requestTimeout = 0;
 server.headersTimeout = 30000;
 server.keepAliveTimeout = 65000;
 
-setInterval(() => {
-  for (const c of SSE_CLIENTS) {
-    try { if (!c.res.writableEnded) c.res.write(': ping\n\n'); } catch (err) {}
-  }
-}, 25000).unref();
+let shuttingDown = false;
 
-setInterval(() => {
+async function start() {
+  await initDb();
   try {
     const now = Date.now();
     const r = game.processEvents(db, now);
-    if (r.changed) {
-      saveDb();
-      notifyAdmins({ type: 'refresh', scope: 'overview' });
-      broadcast({ type: 'refresh', reason: 'event' });
-    }
-  } catch (err) { console.error('[tick]', err.message); }
-}, 10000).unref();
+    if (r.changed) saveDb();
+  } catch (err) { console.error('[boot] Falha ao processar eventos:', err.message); }
 
-server.listen(PORT, HOST, () => {
-  console.log('==============================================');
-  console.log('  ' + db.config.gameName + ' — servidor online');
-  console.log('  Jogo:   http://localhost:' + PORT + '/');
-  console.log('  Admin:  http://localhost:' + PORT + '/admin');
-  console.log('  Dados:  ' + store.DB_FILE);
-  console.log('==============================================');
+  setInterval(() => {
+    for (const c of SSE_CLIENTS) {
+      try { if (!c.res.writableEnded) c.res.write(': ping\n\n'); } catch (err) {}
+    }
+  }, 25000).unref();
+
+  setInterval(() => {
+    try {
+      const now = Date.now();
+      const r = game.processEvents(db, now);
+      if (r.changed) {
+        saveDb();
+        notifyAdmins({ type: 'refresh', scope: 'overview' });
+        broadcast({ type: 'refresh', reason: 'event' });
+      }
+    } catch (err) { console.error('[tick]', err.message); }
+  }, 10000).unref();
+
+  server.listen(PORT, HOST, () => {
+    console.log('==============================================');
+    console.log('  ' + db.config.gameName + ' — servidor online');
+    console.log('  Jogo:   http://localhost:' + PORT + '/');
+    console.log('  Admin:  http://localhost:' + PORT + '/admin');
+    console.log('  Dados:  ' + (store.isRemoteEnabled() ? 'Upstash Redis (' + store.remoteInfo().key + ') + cache local ' + store.DB_FILE : store.DB_FILE));
+    console.log('==============================================');
+  });
+}
+
+start().catch((err) => {
+  console.error('[boot] Falha fatal na inicialização:', err && err.message ? err.message : err);
+  process.exit(1);
 });
 
 function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
   try { saveDb(); } catch (err) {}
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 500).unref();
+  const flush = store.isRemoteEnabled() ? store.flushRemote().catch((err) => console.error('[db] Falha ao sincronizar no shutdown:', err.message)) : Promise.resolve();
+  Promise.race([flush, new Promise((r) => setTimeout(r, 2000))]).finally(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2500).unref();
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
