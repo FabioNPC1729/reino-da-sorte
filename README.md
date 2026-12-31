@@ -62,18 +62,22 @@ Como funciona: o jogo mantém o banco em memória para velocidade, grava uma có
 
 ## 🎮 Como jogar
 
-- **Cada giro custa 1 ⚡** e usa a aposta selecionada (x1 a x1.000 por padrão).
-- Combinações:
-  - 3 iguais pagam o prêmio do símbolo; 2 💰 já pagam um prêmio menor.
-  - 🔨 ativa **Ataque** (até 60x a aposta, limitado pelas moedas do alvo).
-  - 🐷 ativa **Roubo** (até 120x a aposta, limitado pelas moedas do alvo).
-  - 🛡️ dá escudo (bloqueia ataques/roubos; começa com 1, máximo 5).
-  - ⚡ devolve giros; 🎁 paga o cofre mágico.
-- **Vila**: construa os 5 itens em sequência (custo cresce 35% por item). Completar a vila dá estrelas e um bônus em moedas; depois recomeça em um novo tema.
+- **Cada giro custa 1 ⚡** e usa a aposta selecionada (x1 a x1.000 por padrão). O limite inicial é 50 giros e cresce +10 por vila concluída.
+- Combinações (estilo Coin Master):
+  - 🪙 3 iguais pagam 80x a aposta; 🪙🪙 já pagam 4x. 💰 3 sacos pagam 150x; ⚡ 3 relâmpagos dão +10 giros.
+  - 🔨 3 martelos abrem o **Ataque interativo**: escolha 1 das 5 construções do alvo; a recompensa base é 40x a aposta × multiplicador do tigre, e o escudo do alvo reduz pela metade.
+  - 🐷 3 porcos abrem a **Invasão interativa**: escolha 1 das 3 covas para cavar moedas (base 30x a aposta).
+  - 🛡️ dá 1 escudo (bloqueia/reduz ataques; começa com 1, máximo 5).
+  - 🎪 é o símbolo do evento: 1/2 iguais dão 1/2 pt × aposta, 3 iguais dão 10 pts × aposta. A cada 25 giros (configurável) o próximo força 3 🎪.
+- **Vila**: cada um dos 5 objetos exige 6 cliques (+1 ⭐ por clique, 6/6 por objeto, 30 ⭐ por vila); o custo cresce 35% por objeto concluído. Completar a vila libera nova vila, +10 giros de limite e bônus.
+- **Pet Tigre**: alterne na barra rápida; dobra as moedas do Ataque (multiplicador configurável).
+- **A Roda de Loki**: 1 giro grátis a cada 4 horas (configurável) com moedas, giros, cartas, escudo, pontos de evento ou ativação do tigre.
+- **Cartas**: 12 cartas em 4 raridades, obtidas em baús da barra de eventos e na Roda de Loki; álbum no botão Cartas.
 - **Bônus diário**: moedas + giros grátis, com sequência de 7 dias (bônus extra de escudo).
 - **Eventos**:
+  - *Barra de prêmios* (Festa do Mel): 9 marcos de 5 a 220 pts com giros, moedas, baús de cartas e prêmio final; resgate cada marco na ordem.
   - *Progresso*: cada giro rende pontos conforme a aposta; ao atingir a meta, resgate o prêmio uma vez.
-  - *Torneio*: ranking por pontos; no encerramento os primeiros colocados recebem moedas automaticamente.
+  - *Torneio* (Torneio Relâmpago): ranking por pontos; no encerramento os 3 primeiros recebem giros e moedas extras automaticamente.
 - **Ranking**: por estrelas, depois vila e moedas.
 - **Ao vivo**: avisos do admin, transmissões, feed do reino e notificações chegam por SSE sem recarregar a página.
 
@@ -81,12 +85,12 @@ Como funciona: o jogo mantém o banco em memória para velocidade, grava uma có
 
 Acesse `/admin`. Abas disponíveis:
 
-- **Visão geral**: KPIs (jogadores, online, giros, moedas, eventos), gráfico de 7 dias, feed ao vivo, últimos giros.
-- **Jogadores**: busca e filtros, edição de moedas/giros/escudos/estrelas/VIP/vila e itens construídos, ban/unban, nota administrativa, doar/remover recursos, notificar, forçar giro, resetar progresso e excluir.
-- **Eventos**: criar rascunho, agendar ou ativar agora; editar/duplicar; encerrar e premiar; dar pontos individuais; excluir; ranking/pódio.
-- **Roleta / Giros**: forçar resultado para todos os jogadores ou para um jogador específico (presets ou 3 símbolos personalizados), com quantidade de giros e nota interna; remover programações.
+- **Visão geral**: KPIs (jogadores, online, giros, moedas, eventos, progresso da trinca garantida do evento), gráfico de 7 dias, feed ao vivo, últimos giros.
+- **Jogadores**: busca e filtros, edição de moedas/giros/escudos/estrelas/VIP/vila e etapas construídas (0–6 por item), ban/unban, nota administrativa, doar/remover recursos, notificar, forçar giro, resetar progresso e excluir.
+- **Eventos**: criar barra de prêmios (marcos personalizados), meta de progresso ou torneio (prêmios em giros/moedas/escudos + moedas extras); rascunho, agendamento ou ativação imediata; editar/duplicar; encerrar e premiar; dar pontos individuais; excluir; ranking/pódio.
+- **Roleta / Giros**: forçar resultado para todos ou para um jogador (presets: moedas, par, saco, ataque, invasão, escudo, giros, evento, ou 3 símbolos personalizados), com quantidade e nota; remover programações.
 - **Transmissões**: enviar mensagem para todos (toast + notificação + feed + histórico) e configurar o aviso fixo no topo do jogo.
-- **Configurações**: nome/tagline/cor do jogo, cadastros abertos, manutenção e mensagem, economia (moedas/giros iniciais, escudos, bônus diário, recarga de giros, custo da vila, recompensa por vila completa), aposta padrão e lista de apostas, símbolos (peso, prêmio, par, ativação), multiplicador global, percentuais de ataque/roubo, limites; senha do admin.
+- **Configurações**: nome/tagline/cor, cadastros, manutenção, economia (moedas/giros iniciais, limite base, giros extras por vila, trinca do evento a cada N giros, recarga, bônus diário, custo da vila), apostas, 7 símbolos (peso, prêmio, par, ativação), ataque/invasão base, multiplicador do tigre, recarga da Roda de Loki, multiplicador global e limites; senha do admin.
 - **Auditoria**: últimas 300 ações administrativas com data, ator e detalhes.
 
 Alterações de configuração valem imediatamente para todos os jogadores e são persistidas em `DATA_DIR/db.json`.
@@ -98,7 +102,7 @@ npm test
 # ou: node tests/smoke.js
 ```
 
-A suíte cobre 247 verificações: arquivos estáticos e cabeçalhos de segurança, auth (cadastro/convidado/login/logout), SSE, giros e giros forçados, vila, bônus diário, eventos de progresso e torneios, CRUD de jogadores, ban/reset/grant/notify, configurações globais, senha do admin, auditoria, exclusão e persistência após reinício do servidor.
+A suíte cobre 321 verificações: arquivos estáticos e cabeçalhos de segurança, auth (cadastro/convidado/login/logout), SSE, giros e giros forçados, ataque/invasão interativos, pet tigre, Roda de Loki, vila 5×6, bônus diário, barra de eventos, progresso e torneios com moedas extras, CRUD de jogadores, ban/reset/grant/notify, configurações globais, senha do admin, auditoria, exclusão e persistência após reinício do servidor.
 
 ## 🐳 Docker
 
