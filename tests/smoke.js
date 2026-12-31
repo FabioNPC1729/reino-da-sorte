@@ -461,6 +461,12 @@ async function run() {
 
   console.log('\n\x1b[1m8. Eventos: rascunho, agendamento, torneio e encerramento\x1b[0m');
   eq((await request('POST', '/api/admin/events', { token: adminToken, body: { name: 'x' } })).status, 400, 'evento com nome curto rejeitado');
+  res = await request('POST', '/api/admin/events', { token: adminToken, body: { name: 'Barra Teste', emoji: '🍯', description: 'Barra personalizada', type: 'bar', rate: 1, color: '#ffb347', milestones: [{ points: 10, emoji: '⚡', label: 'Giros', spins: 5 }, { points: 30, emoji: '💎', label: 'Cartas', cards: 2 }], action: 'draft' } });
+  eq(res.status, 200, 'barra personalizada criada como rascunho');
+  eq(res.data.event.type, 'bar', 'evento de barra salvo');
+  eq(res.data.event.milestones.length, 2, 'marcos personalizados salvos');
+  eq(res.data.event.goal, 30, 'meta da barra é o último marco');
+  eq((await request('DELETE', '/api/admin/events/' + res.data.event.id, { token: adminToken })).status, 200, 'rascunho de barra excluído');
   res = await request('POST', '/api/admin/events', { token: adminToken, body: { name: 'Rascunho Teste', emoji: '📝', description: 'Teste de rascunho', type: 'progress', goal: 50, rate: 1, rewardType: 'coins', rewardAmount: 200, color: '#ffb347', action: 'draft' } });
   eq(res.status, 200, 'evento rascunho criado');
   eq(res.data.event.status, 'draft', 'status rascunho');
