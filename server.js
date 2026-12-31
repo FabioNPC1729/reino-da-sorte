@@ -534,7 +534,7 @@ async function handlePlayerApi(req, res, pathname, urlObj) {
 
   if (method === 'GET' && pathname === '/api/health') {
     const st = store.remoteInfo();
-    return sendJson(res, 200, { ok: true, status: 'online', players: Object.keys(db.users).length, online: onlineCount(), uptime: Math.round(process.uptime()), storage: { mode: st.mode, pending: st.pending, lastSyncAt: st.lastSyncAt } });
+    return sendJson(res, 200, { ok: true, status: 'online', players: Object.keys(db.users).length, online: onlineCount(), uptime: Math.round(process.uptime()), storage: { mode: st.mode, pending: st.pending, lastSyncAt: st.lastSyncAt, lastError: st.lastError } });
   }
 
   if (method === 'POST' && pathname === '/api/auth/register') {
