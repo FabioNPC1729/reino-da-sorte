@@ -170,8 +170,14 @@ async function run() {
   eq(overview.stats.totalBots, 4, '4 bots no total');
   eq(overview.events.length, 2, '2 eventos de demonstração criados');
   eq(overview.stats.activeEvents, 2, '2 eventos ativos');
-  eq(overview.config.symbols.length, 6, '6 símbolos configurados');
+  eq(overview.config.symbols.length, 7, '7 símbolos configurados');
   eq(overview.config.symbols.find((s) => s.id === 'coin').payout, 80, 'payout padrão de moedas é 80');
+  ok(overview.config.symbols.some((s) => s.id === 'bag') && overview.config.symbols.some((s) => s.id === 'spins') && overview.config.symbols.some((s) => s.id === 'event'), 'símbolos bag, spins e event presentes');
+  eq(overview.config.spinCap, 50, 'limite base de giros é 50');
+  eq(overview.config.tripleEverySpins, 25, 'trinca do evento a cada 25 giros por padrão');
+  ok(overview.events.some((e) => e.type === 'bar') && overview.events.some((e) => e.type === 'tournament'), 'eventos padrão são barra e torneio');
+  eq(overview.tripleCounter.every, 25, 'overview expõe configuração do contador da trinca');
+  eq(overview.tripleCounter.symbol, 'event', 'trinca forçada é do símbolo do evento');
   eq(overview.config.defaultBetIndex, 3, 'aposta padrão inicial é índice 3 (5 moedas)');
   ok(Array.isArray(overview.chart) && overview.chart.length === 7, 'gráfico de 7 dias presente');
   ok(Array.isArray(overview.feed) && overview.feed.length >= 1, 'feed inicial presente');
@@ -200,11 +206,18 @@ async function run() {
   eq(res.status, 200, 'estado do jogador 1 carrega');
   let st1 = res.data;
   eq(st1.user.coins, 5000, 'jogador começa com 5000 moedas');
-  eq(st1.user.spins, 100, 'jogador começa com 100 giros');
+  eq(st1.user.spins, 50, 'jogador começa com 50 giros');
+  eq(st1.user.maxSpins, 50, 'limite inicial de giros é 50');
   eq(st1.user.shields, 1, 'jogador começa com 1 escudo');
   eq(st1.village.number, 1, 'jogador começa na vila 1');
+  eq(st1.village.starsGoal, 30, 'vila exige 30 estrelas');
+  ok(st1.village.builtCount === 0 && st1.village.builtSteps === 0 && Array.isArray(st1.village.items) && st1.village.items.every((it) => it.progress === 0), 'vila começa com 5 itens em 0/6');
   eq(st1.events.length, 2, 'jogador vê os 2 eventos ativos');
-  eq(st1.config.symbols.length, 6, 'estado inclui configuração dos símbolos');
+  eq(st1.config.symbols.length, 7, 'estado inclui configuração dos 7 símbolos');
+  eq(st1.lokiWheel.length, 8, 'roda de Loki tem 8 segmentos');
+  eq(st1.cardsCatalog.length, 12, 'catálogo de cartas tem 12 cartas');
+  ok(st1.user.lokiAvailable === true, 'roda de Loki disponível no início');
+  ok(st1.user.tigerActive === false, 'tigre começa desativado');
   ok(st1.leaderboard.some((r) => r.userId === p1.id), 'ranking inclui o próprio jogador');
   ok(st1.serverTime > 0, 'estado inclui horário do servidor');
 
@@ -229,27 +242,27 @@ async function run() {
 
   console.log('\n\x1b[1m5. Roleta: giros forçados e apostas\x1b[0m');
   eq((await request('POST', '/api/admin/forced', { token: adminToken, body: { preset: 'inexistente' } })).status, 400, 'preset inválido rejeitado');
-  res = await request('POST', '/api/admin/forced', { token: adminToken, body: { userId: p1.id, preset: 'chest', count: 1, note: 'Teste de jackpot' } });
+  res = await request('POST', '/api/admin/forced', { token: adminToken, body: { userId: p1.id, preset: 'bag', count: 1, note: 'Teste de jackpot' } });
   eq(res.status, 200, 'giro forçado individual criado');
   eq(res.data.forced.remaining, 1, 'giro forçado tem 1 uso');
   res = await request('POST', '/api/game/spin', { token: t1, body: { bet: 1 } });
   eq(res.status, 200, 'giro do jogador 1 executado');
-  eq(res.data.outcome.type, 'chest', 'resultado forçado foi cofre');
-  eq(res.data.outcome.payout, 120, 'cofre pagou 120x a aposta de 1');
-  ok(res.data.outcome.symbols.every((s) => s === 'chest'), 'símbolos do giro forçado aplicados');
+  eq(res.data.outcome.type, 'bag', 'resultado forçado foi saco de moedas');
+  eq(res.data.outcome.payout, 150, 'saco pagou 150x a aposta de 1');
+  ok(res.data.outcome.symbols.every((s) => s === 'bag'), 'símbolos do giro forçado aplicados');
   overview = (await request('GET', '/api/admin/overview', { token: adminToken })).data;
   ok(!overview.forcedSpins.some((f) => f.userId === p1.id), 'giro forçado consumido e removido da lista');
 
-  res = await request('POST', '/api/admin/forced', { token: adminToken, body: { preset: 'energy', count: 2, note: 'Energia global' } });
+  res = await request('POST', '/api/admin/forced', { token: adminToken, body: { preset: 'spins', count: 2, note: 'Giros grátis globais' } });
   eq(res.status, 200, 'giro forçado global criado');
   await sleep(120);
   const spin1 = await request('POST', '/api/game/spin', { token: t1, body: { bet: 1 } });
-  eq(spin1.data.outcome.type, 'energy', 'jogador 1 recebeu energia forçada');
-  eq(spin1.data.outcome.spinsGain, 10, 'energia pagou 10 giros');
+  eq(spin1.data.outcome.type, 'spins', 'jogador 1 recebeu giros grátis forçados');
+  eq(spin1.data.outcome.spinsGain, 10, 'relâmpagos pagaram 10 giros');
   const spin2 = await request('POST', '/api/game/spin', { token: t2, body: { bet: 1 } });
-  eq(spin2.data.outcome.type, 'energy', 'jogador 2 recebeu energia forçada');
+  eq(spin2.data.outcome.type, 'spins', 'jogador 2 recebeu giros grátis forçados');
   overview = (await request('GET', '/api/admin/overview', { token: adminToken })).data;
-  ok(!overview.forcedSpins.some((f) => f.preset === 'energy'), 'giros globais consumidos após 2 usos');
+  ok(!overview.forcedSpins.some((f) => f.preset === 'spins'), 'giros globais consumidos após 2 usos');
 
   res = await request('POST', '/api/admin/forced', { token: adminToken, body: { userId: p1.id, preset: 'custom', symbols: ['shield', 'shield', 'shield'], count: 1 } });
   eq(res.status, 200, 'giro forçado personalizado criado');
@@ -261,6 +274,50 @@ async function run() {
   eq(res.data.state.user.spins, spinsBefore - 1, 'saldo de giros consistente após o giro');
   eq((await request('POST', '/api/admin/forced', { token: adminToken, body: { preset: 'custom', symbols: ['coin', 'coin'], count: 1 } })).status, 400, 'personalizado com menos de 3 símbolos rejeitado');
 
+  res = await request('POST', '/api/game/pet/tiger', { token: t1, body: { active: true } });
+  eq(res.status, 200, 'pet tigre ativado');
+  eq(res.data.tigerActive, true, 'estado do tigre ativo refletido');
+  eq(res.data.state.user.tigerActive, true, 'tigre ativo no estado do jogador');
+  eq(res.data.state.user.tigerMultiplier, 2, 'multiplicador do tigre é 2');
+
+  res = await request('POST', '/api/admin/forced', { token: adminToken, body: { userId: p1.id, preset: 'hammer', count: 1 } });
+  eq(res.status, 200, 'ataque forçado criado');
+  await sleep(120);
+  res = await request('POST', '/api/game/spin', { token: t1, body: { bet: 1 } });
+  eq(res.status, 200, 'giro de ataque executado');
+  eq(res.data.outcome.type, 'attack', 'trinca de martelos abre ataque');
+  const attackPa = res.data.outcome.pendingAction;
+  ok(attackPa && attackPa.kind === 'attack' && attackPa.options.length === 5, 'ação de ataque pendente com 5 construções');
+  eq(res.data.state.user.pendingAction.id, attackPa.id, 'ação pendente salva no estado');
+  await sleep(120);
+  eq((await request('POST', '/api/game/spin', { token: t1, body: { bet: 1 } })).status, 409, 'novo giro bloqueado com ação pendente');
+  res = await request('POST', '/api/game/action', { token: t1, body: { kind: 'attack', actionId: attackPa.id, choice: 0 } });
+  eq(res.status, 200, 'ataque resolvido pela escolha do jogador');
+  eq(res.data.result.kind, 'attack', 'resultado do ataque identificado');
+  eq(res.data.result.option.index, 0, 'construção escolhida aplicada');
+  ok(res.data.result.reward > 0, 'ataque pagou moedas');
+  eq(res.data.result.tigerApplied, true, 'tigre dobrou o ataque');
+  ok(res.data.state.user.pendingAction === null, 'ação pendente limpa após resolução');
+  eq((await request('POST', '/api/game/action', { token: t1, body: { kind: 'attack', actionId: attackPa.id, choice: 0 } })).status, 409, 'ação já resolvida não pode ser usada duas vezes');
+
+  res = await request('POST', '/api/admin/forced', { token: adminToken, body: { userId: p1.id, preset: 'pig', count: 1 } });
+  eq(res.status, 200, 'invasão forçada criada');
+  await sleep(120);
+  res = await request('POST', '/api/game/spin', { token: t1, body: { bet: 1 } });
+  eq(res.data.outcome.type, 'raid', 'trinca de porcos abre invasão');
+  const raidPa = res.data.outcome.pendingAction;
+  ok(raidPa && raidPa.kind === 'raid' && raidPa.options.length === 3, 'ação de invasão pendente com 3 covas');
+  res = await request('POST', '/api/game/action', { token: t1, body: { kind: 'raid', actionId: raidPa.id, choice: 2 } });
+  eq(res.status, 200, 'invasão resolvida pela escolha do jogador');
+  ok(res.data.result.reward > 0 && res.data.result.option.index === 2, 'escolha da cova pagou moedas');
+
+  res = await request('POST', '/api/game/loki', { token: t1, body: {} });
+  eq(res.status, 200, 'roda de Loki girada');
+  ok(Number.isInteger(res.data.index) && res.data.index >= 0 && res.data.index < 8, 'segmento sorteado válido');
+  ok(res.data.prize && res.data.prize.label, 'prêmio da roda informado');
+  eq(res.data.state.user.lokiAvailable, false, 'roda entra em recarga');
+  eq((await request('POST', '/api/game/loki', { token: t1, body: {} })).status, 429, 'segundo giro da roda bloqueado por recarga');
+
   res = await request('POST', '/api/game/bet', { token: t1, body: { index: 2 } });
   eq(res.status, 200, 'troca de aposta aceita');
   eq(res.data.user.betIndex, 2, 'aposta selecionada atualizada');
@@ -271,12 +328,23 @@ async function run() {
   eq((await request('DELETE', '/api/admin/forced/' + forcedId, { token: adminToken })).status, 200, 'giro forçado removido manualmente');
   eq((await request('DELETE', '/api/admin/forced/' + forcedId, { token: adminToken })).status, 404, 'remover giro inexistente retorna 404');
 
-  console.log('\n\x1b[1m6. Vila, bônus diário e evento de progresso\x1b[0m');
+  console.log('\n\x1b[1m6. Vila (5x6 estrelas), bônus diário e eventos\x1b[0m');
   res = await request('POST', '/api/game/build', { token: t1, body: {} });
-  eq(res.status, 200, 'construção na vila concluída');
-  eq(res.data.builtIndex, 0, 'primeiro item da vila construído');
+  eq(res.status, 200, 'primeira etapa da construção concluída');
+  eq(res.data.builtIndex, 0, 'primeiro item da vila recebeu estrela');
   eq(res.data.cost, 500, 'custo base de 500 moedas cobrado');
-  eq(res.data.state.village.builtCount, 1, 'vila contabiliza 1 item construído');
+  eq(res.data.progress, 1, 'item fica em 1/6 estrelas');
+  eq(res.data.itemCompleted, false, 'item ainda não foi concluído');
+  eq(res.data.state.village.builtCount, 0, 'nenhum item concluído ainda');
+  eq(res.data.state.user.stars, 1, 'estrela do clique creditada');
+  for (let i = 0; i < 5; i++) res = await request('POST', '/api/game/build', { token: t1, body: {} });
+  eq(res.status, 200, 'quinto clique conclui o item');
+  eq(res.data.itemCompleted, true, 'item concluído com 6/6 estrelas');
+  eq(res.data.state.village.builtCount, 1, 'vila contabiliza 1 item concluído');
+  eq(res.data.state.user.stars, 6, '6 estrelas pelo primeiro item');
+  res = await request('POST', '/api/game/build', { token: t1, body: {} });
+  eq(res.data.cost, 675, 'custo do segundo item sobe para 675 moedas');
+  eq(res.data.builtIndex, 1, 'segundo item começa a ser construído');
   eq((await request('POST', '/api/game/build', { token: tg, body: {} })).status, 200, 'convidado também constrói');
 
   res = await request('POST', '/api/game/daily', { token: t1, body: {} });
@@ -287,26 +355,50 @@ async function run() {
   eq((await request('POST', '/api/game/daily', { token: t1, body: {} })).status, 409, 'bônus diário não pode ser resgatado duas vezes');
 
   overview = (await request('GET', '/api/admin/overview', { token: adminToken })).data;
-  const progressEv = overview.events.find((e) => e.type === 'progress' && e.activeNow);
-  ok(!!progressEv, 'evento de progresso ativo encontrado');
-  eq((await request('POST', '/api/events/' + progressEv.id + '/claim', { token: t1, body: {} })).status, 400, 'resgate antes da meta é rejeitado');
-  let evBefore = (await request('GET', '/api/game/state', { token: t1 })).data.events.find((e) => e.id === progressEv.id);
+  const barEv = overview.events.find((e) => e.type === 'bar' && e.activeNow);
+  ok(!!barEv, 'evento de barra ativo encontrado');
+  ok(Array.isArray(barEv.milestones) && barEv.milestones.length >= 5, 'barra traz marcos configurados');
+  eq((await request('POST', '/api/events/' + barEv.id + '/claim', { token: t1, body: {} })).status, 400, 'resgate antes de marcos é rejeitado');
+  let evBefore = (await request('GET', '/api/game/state', { token: t1 })).data.events.find((e) => e.id === barEv.id);
   const evPointsBefore = evBefore.myPoints;
-  res = await request('POST', '/api/admin/events/' + progressEv.id + '/grant', { token: adminToken, body: { userId: p1.id, points: 150 } });
+  res = await request('POST', '/api/admin/events/' + barEv.id + '/grant', { token: adminToken, body: { userId: p1.id, points: 150 } });
   eq(res.status, 200, 'pontos do evento doados ao jogador 1');
   eq(res.data.recipients, 1, 'doação atingiu 1 jogador');
   res = await request('GET', '/api/game/state', { token: t1 });
-  let evState = res.data.events.find((e) => e.id === progressEv.id);
+  let evState = res.data.events.find((e) => e.id === barEv.id);
   eq(evState.myPoints, evPointsBefore + 150, 'pontos do evento refletidos no estado do jogador');
-  ok(evState.myPoints >= progressEv.goal, 'pontos suficientes para a meta');
-  eq(evState.eligible, true, 'jogador elegível ao prêmio');
+  ok(evState.milestones.some((m) => m.claimable), 'marcos da barra ficam resgatáveis');
+  eq(evState.eligible, true, 'jogador elegível ao prêmio da barra');
   const spinsBeforeClaim = res.data.user.spins;
+  const coinsBeforeClaim = res.data.user.coins;
+  res = await request('POST', '/api/events/' + barEv.id + '/claim', { token: t1, body: {} });
+  eq(res.status, 200, 'prêmio da barra resgatado');
+  eq(res.data.reward.type, 'bar', 'resgate de marco da barra identificado');
+  ok(res.data.reward.milestone && res.data.reward.milestone.points <= evState.myPoints, 'marco resgatado dentro dos pontos');
+  ok(res.data.state.user.spins >= spinsBeforeClaim + (res.data.reward.spins || 0), 'giros do marco creditados');
+  ok(res.data.state.user.coins >= coinsBeforeClaim + (res.data.reward.coins || 0) + (res.data.reward.spins || 0) * 0, 'moedas do marco creditadas');
+
+  res = await request('POST', '/api/admin/events', { token: adminToken, body: { name: 'Meta Teste', description: 'Evento de progresso', emoji: '🎯', type: 'progress', goal: 50, rate: 1, rewardType: 'spins', rewardAmount: 25, color: '#ffb347', endsAt: Date.now() + 3600000, action: 'activate' } });
+  eq(res.status, 200, 'evento de progresso criado e ativado');
+  const progressEv = res.data.event;
+  eq((await request('POST', '/api/events/' + progressEv.id + '/claim', { token: t1, body: {} })).status, 400, 'resgate antes da meta é rejeitado');
+  evBefore = (await request('GET', '/api/game/state', { token: t1 })).data.events.find((e) => e.id === progressEv.id);
+  const progPointsBefore = evBefore.myPoints;
+  res = await request('POST', '/api/admin/events/' + progressEv.id + '/grant', { token: adminToken, body: { userId: p1.id, points: 150 } });
+  eq(res.status, 200, 'pontos do evento de progresso doados');
+  res = await request('GET', '/api/game/state', { token: t1 });
+  evState = res.data.events.find((e) => e.id === progressEv.id);
+  eq(evState.myPoints, progPointsBefore + 150, 'pontos do evento de progresso refletidos');
+  eq(evState.eligible, true, 'jogador elegível ao prêmio de progresso');
+  const spinsBeforeProg = res.data.user.spins;
   res = await request('POST', '/api/events/' + progressEv.id + '/claim', { token: t1, body: {} });
-  eq(res.status, 200, 'prêmio do evento resgatado');
-  eq(res.data.reward.type, 'spins', 'prêmio do evento em giros');
+  eq(res.status, 200, 'prêmio do evento de progresso resgatado');
+  eq(res.data.reward.type, 'spins', 'prêmio de progresso em giros');
   eq(res.data.reward.amount, 25, 'prêmio de 25 giros creditado');
-  eq(res.data.state.user.spins, spinsBeforeClaim + 25, 'saldo de giros atualizado após resgate');
+  eq(res.data.state.user.spins, spinsBeforeProg + 25, 'saldo de giros atualizado após resgate');
   eq((await request('POST', '/api/events/' + progressEv.id + '/claim', { token: t1, body: {} })).status, 400, 'resgate duplicado bloqueado');
+  eq((await request('POST', '/api/admin/events/' + progressEv.id + '/end', { token: adminToken, body: {} })).status, 200, 'evento de progresso de teste encerrado');
+  eq((await request('DELETE', '/api/admin/events/' + progressEv.id, { token: adminToken })).status, 200, 'evento de progresso de teste removido');
 
   console.log('\n\x1b[1m7. Administração de jogadores\x1b[0m');
   res = await request('GET', '/api/admin/users?filter=all&q=teste_um', { token: adminToken });
@@ -333,10 +425,11 @@ async function run() {
   eq(res.data.user.builtCount, 0, 'construções zeradas na nova vila');
   eq((await request('PATCH', '/api/admin/users/nao_existe', { token: adminToken, body: { coins: 1 } })).status, 404, 'editar jogador inexistente retorna 404');
 
+  const p2CoinsBeforeGift = (await request('GET', '/api/game/state', { token: t2 })).data.user.coins;
   res = await request('POST', '/api/admin/users/' + p2.id + '/grant', { token: adminToken, body: { coins: 1000, spins: 5, title: 'Presente teste', text: 'Aproveite!', icon: '🎁' } });
   eq(res.status, 200, 'presente enviado ao jogador 2');
-  ok(res.data.user.coins >= 1000 + 5000 - 1, 'moedas do presente creditadas');
-  ok((res.data.user.spins === 100 - 1 + 10 + 5), 'giros do presente creditados');
+  eq(res.data.user.coins, p2CoinsBeforeGift + 1000, 'moedas do presente creditadas');
+  ok((res.data.user.spins === 50 - 1 + 10 + 5), 'giros do presente creditados');
   res = await request('GET', '/api/game/state', { token: t2 });
   ok(res.data.notifications.some((n) => n.title === 'Presente teste'), 'presente gera notificação');
   eq((await request('POST', '/api/admin/users/' + bot.id + '/grant', { token: adminToken, body: { coins: 10 } })).status, 200, 'presente pode ser aplicado a bot');
@@ -387,12 +480,13 @@ async function run() {
   eq((await request('POST', '/api/admin/events', { token: adminToken, body: { name: 'Agendado Sem Data', type: 'progress', goal: 10, rate: 1, rewardType: 'spins', rewardAmount: 1, action: 'schedule' } })).status, 400, 'agendar sem data de início é rejeitado');
   eq((await request('DELETE', '/api/admin/events/' + scheduledId, { token: adminToken })).status, 200, 'evento agendado excluído');
 
-  res = await request('POST', '/api/admin/events', { token: adminToken, body: { name: 'Torneio Teste', description: 'Torneio de teste', emoji: '🏆', type: 'tournament', rate: 1, prizeType: 'coins', prizes: [1000, 500, 250], color: '#8b6bff', endsAt: now + 3600000, action: 'activate' } });
+  res = await request('POST', '/api/admin/events', { token: adminToken, body: { name: 'Torneio Teste', description: 'Torneio de teste', emoji: '🏆', type: 'tournament', rate: 1, prizeType: 'coins', prizes: [1000, 500, 250], prizeCoins: [50000, 25000, 10000], color: '#8b6bff', endsAt: now + 3600000, action: 'activate' } });
   eq(res.status, 200, 'torneio criado e ativado');
   eq(res.data.event.status, 'active', 'torneio ativo');
   eq(res.data.event.activeNow, true, 'torneio vale imediatamente');
   const tourId = res.data.event.id;
   ok(res.data.event.startsAt >= now - 5000, 'início do torneio ajustado para agora');
+  eq(res.data.event.prizeCoins[0], 50000, 'prêmio extra em moedas registrado');
 
   res = await request('POST', '/api/admin/events/' + tourId + '/grant', { token: adminToken, body: { userId: p1.id, points: 100 } });
   eq(res.status, 200, 'pontos do torneio para jogador 1');
@@ -415,8 +509,10 @@ async function run() {
   eq(res.data.settlement.winners.length, 2, 'dois vencedores premiados');
   eq(res.data.settlement.winners[0].amount, 1000, 'campeão recebeu 1000 moedas');
   eq(res.data.settlement.winners[1].amount, 500, 'vice recebeu 500 moedas');
-  eq((await request('GET', '/api/admin/users?filter=all&q=teste_um', { token: adminToken })).data.users[0].coins, p1CoinsBeforeEnd + 1000, 'prêmio do campeão creditado');
-  eq((await request('GET', '/api/admin/users?filter=all&q=teste_dois', { token: adminToken })).data.users[0].coins, p2CoinsBeforeEnd + 500, 'prêmio do vice creditado');
+  eq(res.data.settlement.winners[0].coins, 50000, 'campeão recebeu 50000 moedas extras');
+  eq(res.data.settlement.winners[1].coins, 25000, 'vice recebeu 25000 moedas extras');
+  eq((await request('GET', '/api/admin/users?filter=all&q=teste_um', { token: adminToken })).data.users[0].coins, p1CoinsBeforeEnd + 1000 + 50000, 'prêmio do campeão creditado');
+  eq((await request('GET', '/api/admin/users?filter=all&q=teste_dois', { token: adminToken })).data.users[0].coins, p2CoinsBeforeEnd + 500 + 25000, 'prêmio do vice creditado');
   eq((await request('PATCH', '/api/admin/events/' + tourId, { token: adminToken, body: { name: 'Tentativa' } })).status, 409, 'evento encerrado não pode ser editado');
   eq((await request('POST', '/api/admin/events/' + tourId + '/grant', { token: adminToken, body: { userId: p1.id, points: 5 } })).status, 409, 'evento encerrado não recebe pontos');
   eq((await request('POST', '/api/admin/events/' + tourId + '/end', { token: adminToken, body: {} })).status, 409, 'evento encerrado não é premiado duas vezes');
@@ -428,7 +524,7 @@ async function run() {
   overview = (await request('GET', '/api/admin/overview', { token: adminToken })).data;
   eq(overview.config.initialShields, 1, 'configuração inválida não foi aplicada');
   eq((await request('PATCH', '/api/admin/config', { token: adminToken, body: { accentColor: 'roxo' } })).status, 400, 'cor de destaque inválida rejeitada');
-  eq((await request('PATCH', '/api/admin/config', { token: adminToken, body: { symbols: [{ id: 'coin', enabled: false }, { id: 'hammer', enabled: false }, { id: 'pig', enabled: false }, { id: 'shield', enabled: false }, { id: 'energy', enabled: false }, { id: 'chest', enabled: false }] } })).status, 400, 'não permite desativar todos os símbolos');
+  eq((await request('PATCH', '/api/admin/config', { token: adminToken, body: { symbols: [{ id: 'coin', enabled: false }, { id: 'bag', enabled: false }, { id: 'hammer', enabled: false }, { id: 'pig', enabled: false }, { id: 'shield', enabled: false }, { id: 'spins', enabled: false }, { id: 'event', enabled: false }] } })).status, 400, 'não permite desativar todos os símbolos');
 
   res = await request('PATCH', '/api/admin/config', { token: adminToken, body: { tagline: 'Gire, construa e domine o reino!', accentColor: '#ffc94a', dailyBonusSpins: 25, payoutMultiplier: 1.5, itemCostGrowth: 1.4 } });
   eq(res.status, 200, 'configurações válidas salvas');
@@ -439,16 +535,20 @@ async function run() {
   eq((await request('GET', '/api/public/info')).data.tagline, 'Gire, construa e domine o reino!', 'tagline refletida na API pública');
   eq((await request('GET', '/api/game/state', { token: t1 })).data.config.dailyBonusSpins, 25, 'jogador vê configuração atualizada');
 
-  res = await request('PATCH', '/api/admin/config', { token: adminToken, body: { symbols: [{ id: 'coin', payout: 120, pairPayout: 6 }, { id: 'chest', enabled: false }] } });
+  res = await request('PATCH', '/api/admin/config', { token: adminToken, body: { symbols: [{ id: 'coin', payout: 120, pairPayout: 6 }, { id: 'event', enabled: false }] } });
   eq(res.status, 200, 'símbolos atualizados');
   eq(res.data.config.symbols.find((s) => s.id === 'coin').payout, 120, 'payout de moedas atualizado');
   eq(res.data.config.symbols.find((s) => s.id === 'coin').pairPayout, 6, 'prêmio de par atualizado');
-  eq(res.data.config.symbols.find((s) => s.id === 'chest').enabled, false, 'símbolo cofre desativado');
-  ok(res.data.config.symbols.find((s) => s.id === 'hammer').name === 'Ataque', 'símbolos não enviados permanecem intactos');
+  eq(res.data.config.symbols.find((s) => s.id === 'event').enabled, false, 'símbolo do evento desativado');
+  ok(res.data.config.symbols.find((s) => s.id === 'hammer').name === 'Martelo', 'símbolos não enviados permanecem intactos');
 
-  res = await request('PATCH', '/api/admin/config', { token: adminToken, body: { attackStealPct: 0.12, payoutMultiplier: 2 } });
-  eq(res.status, 200, 'percentual de ataque e multiplicador atualizados');
-  eq(res.data.config.attackStealPct, 0.12, 'percentual armazenado como fração');
+  res = await request('PATCH', '/api/admin/config', { token: adminToken, body: { attackBaseReward: 60, tigerMultiplier: 2.5, lokiCooldownHours: 6, spinCapPerVillage: 12, tripleEverySpins: 30, payoutMultiplier: 2 } });
+  eq(res.status, 200, 'recompensas de ataque, tigre, Loki, giros e multiplicador atualizados');
+  eq(res.data.config.attackBaseReward, 60, 'base do ataque atualizada');
+  eq(res.data.config.tigerMultiplier, 2.5, 'multiplicador do tigre atualizado');
+  eq(res.data.config.lokiCooldownHours, 6, 'recarga da Roda de Loki atualizada');
+  eq(res.data.config.spinCapPerVillage, 12, 'giros extras por vila atualizados');
+  eq(res.data.config.tripleEverySpins, 30, 'frequência da trinca atualizada');
   eq(res.data.config.payoutMultiplier, 2, 'multiplicador global 2');
   res = await request('POST', '/api/admin/forced', { token: adminToken, body: { userId: guest.id, preset: 'coin', count: 1 } });
   eq(res.status, 200, 'giro forçado de moedas para convidado');
@@ -511,6 +611,7 @@ async function run() {
   ok(p3.id && !p3.isBot, 'jogador 3 permanece ativo');
 
   console.log('\n\x1b[1m11. Persistência após reinício\x1b[0m');
+  const p1CoinsBeforeRestart = (await request('GET', '/api/game/state', { token: t1 })).data.user.coins;
   await stopServer();
   await sleep(200);
   startServer();
@@ -526,7 +627,7 @@ async function run() {
   eq(overview.stats.totalBots, 4, 'bots persistidos');
   const p1After = await request('GET', '/api/game/state', { token: t1 });
   eq(p1After.status, 200, 'sessão do jogador 1 persiste após reinício');
-  eq(p1After.data.user.coins, 6000, 'moedas do jogador 1 persistidas (5000 + 1000 do torneio)');
+  eq(p1After.data.user.coins, p1CoinsBeforeRestart, 'moedas do jogador 1 persistidas');
   eq(p1After.data.user.village, 2, 'vila do jogador 1 persistida');
   ok(overview.audit.some((a) => a.action === 'Jogador excluído'), 'auditoria persistida');
 
