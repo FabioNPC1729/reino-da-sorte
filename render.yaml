@@ -2,7 +2,7 @@ services:
   - type: web
     name: reino-da-sorte
     runtime: docker
-    plan: starter
+    plan: free
     region: oregon
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
@@ -11,14 +11,16 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATA_DIR
-        value: /var/data
+        value: /app/data
       - key: TRUST_PROXY
         value: "1"
       - key: ADMIN_USER
         value: admin
       - key: ADMIN_PASSWORD
         sync: false
-    disk:
-      name: reino-data
-      mountPath: /var/data
-      sizeGB: 1
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: UPSTASH_DB_KEY
+        value: reino-da-sorte:db
