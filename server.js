@@ -71,7 +71,7 @@ function seedDatabase(now) {
     const bot = game.newUser({ username: def.username, name: def.name, isBot: true, avatar: def.avatar }, cfg, now - 86400000);
     bot.village = def.village;
     bot.villageBuilt = [];
-    for (let i = 0; i < game.ITEMS_PER_VILLAGE; i++) bot.villageBuilt.push(i < def.built);
+    for (let i = 0; i < game.ITEMS_PER_VILLAGE; i++) bot.villageBuilt.push(i < def.built ? game.BUILDS_PER_ITEM : 0);
     bot.stars = def.stars;
     bot.coins = def.coins;
     bot.spins = def.spins;
@@ -80,25 +80,10 @@ function seedDatabase(now) {
     db.users[bot.id] = bot;
   }
 
-  const progress = game.createEvent(db, {
-    name: 'Corrida das Estrelas', emoji: '🌟', description: 'Ganhe pontos a cada giro e resgate giros extras ao bater a meta!',
-    type: 'progress', goal: 150, rate: 1, rewardType: 'spins', rewardAmount: 25,
-    prizeType: 'spins', prizes: [0, 0, 0], color: '#ffb347',
-    startsAt: now - 3600000, endsAt: now + 7 * 86400000
-  }, 'sistema', now - 3600000);
-  progress.status = 'active';
-
-  const tourney = game.createEvent(db, {
-    name: 'Torneio do Cofre Mágico', emoji: '🏆', description: 'O pódio divide o cofre de moedas no encerramento. Quem somar mais pontos vence!',
-    type: 'tournament', goal: 0, rate: 1.5, rewardType: 'spins', rewardAmount: 0,
-    prizeType: 'coins', prizes: [10000, 5000, 2500], color: '#8b6bff',
-    startsAt: now - 7200000, endsAt: now + 3 * 86400000
-  }, 'sistema', now - 7200000);
-  tourney.status = 'active';
-
+  const seeded = game.seedDefaultEvents(db, now);
   game.addFeed(db, { type: 'system', icon: '🏰', text: 'O Reino da Sorte abriu os portões. Gire, construa e domine o ranking!' }, now);
-  game.addFeed(db, { type: 'system', icon: '🌟', text: 'Evento "Corrida das Estrelas" está no ar: ganhe pontos a cada giro!' }, now - 1000);
-  game.addFeed(db, { type: 'system', icon: '🏆', text: 'Torneio do Cofre Mágico: 10.000 moedas para o campeão!' }, now - 2000);
+  game.addFeed(db, { type: 'system', icon: '🍯', text: 'Evento "' + seeded.bar.name + '" no ar: colete giros, baús de cartas e o grande prêmio!' }, now - 1000);
+  game.addFeed(db, { type: 'system', icon: '🏆', text: 'Torneio "' + seeded.tourney.name + '": giros + moedas para o pódio!' }, now - 2000);
 }
 
 async function initDb() {
@@ -122,12 +107,14 @@ async function initDb() {
   const now = Date.now();
   if (loaded && loaded.users && loaded.config) {
     db = loaded;
+    const beforeVersion = Math.max(0, Math.floor(Number((db.meta && db.meta.version) || 0)));
+    if (beforeVersion < 2) game.migrateDatabase(db, now);
     const defaults = game.defaultConfig();
     db.config = Object.assign(defaults, db.config || {});
-    if (!Array.isArray(db.config.symbols) || db.config.symbols.length !== game.SYMBOL_IDS.length) db.config.symbols = defaults.symbols;
+    if (!Array.isArray(db.config.symbols) || db.config.symbols.length !== game.SYMBOL_IDS.length || db.config.symbols.some((s) => !game.SYMBOL_IDS.includes(s.id))) db.config.symbols = defaults.symbols;
     db.config.symbols = db.config.symbols.map((s) => Object.assign({}, defaults.symbols.find((d) => d.id === s.id) || {}, s));
     if (!db.config.announcement) db.config.announcement = defaults.announcement;
-    db.meta = Object.assign({ version: 1, createdAt: now, totalSpins: 0, totalCoinsWon: 0 }, db.meta || {});
+    db.meta = Object.assign({ version: 2, createdAt: now, totalSpins: 0, totalCoinsWon: 0, tripleCounter: 0 }, db.meta || {});
     db.events = db.events || {};
     db.forcedSpins = Array.isArray(db.forcedSpins) ? db.forcedSpins : [];
     db.feed = Array.isArray(db.feed) ? db.feed : [];
@@ -141,14 +128,16 @@ async function initDb() {
     for (const [key, s] of Object.entries(db.sessions)) {
       if (!s || s.exp < now) { delete db.sessions[key]; sessionsChanged = true; }
     }
-    if (sessionsChanged || (store.isRemoteEnabled() && !loadedFromRemote)) saveDb();
+    const migrated = beforeVersion < 2;
+    if (sessionsChanged || migrated || (store.isRemoteEnabled() && !loadedFromRemote)) saveDb();
+    if (migrated) console.log('[db] Banco migrado para a versão 2 (Coin Master-like).');
     console.log('[db] Banco carregado (' + Object.keys(db.users).length + ' contas) — origem: ' + (loadedFromRemote ? 'Upstash' : store.DB_FILE) + '.');
     return;
   }
 
   const cfg = game.defaultConfig();
   db = {
-    meta: { version: 1, createdAt: now, totalSpins: 0, totalCoinsWon: 0 },
+    meta: { version: 2, createdAt: now, totalSpins: 0, totalCoinsWon: 0, tripleCounter: 0 },
     config: cfg,
     admin: { username: ADMIN_USER, passwordHash: store.hashPassword(ADMIN_PASS), passwordUpdatedAt: now },
     users: {},
@@ -451,6 +440,8 @@ function adminEventView(ev, now) {
     type: ev.type, status: ev.status, goal: ev.goal || 0, rate: ev.rate || 1,
     rewardType: ev.rewardType || 'spins', rewardAmount: ev.rewardAmount || 0,
     prizeType: ev.prizeType || 'spins', prizes: Array.isArray(ev.prizes) ? ev.prizes.slice() : [],
+    prizeCoins: Array.isArray(ev.prizeCoins) ? ev.prizeCoins.slice() : [0, 0, 0],
+    milestones: Array.isArray(ev.milestones) ? ev.milestones.map((m) => Object.assign({}, m)) : [],
     color: ev.color || '#ffb347', startsAt: ev.startsAt || null, endsAt: ev.endsAt || null,
     createdAt: ev.createdAt || null, createdBy: ev.createdBy || '', endedAt: ev.endedAt || null,
     settledAt: ev.settledAt || null, settled: !!ev.settled,
@@ -487,8 +478,15 @@ function buildAdminOverview(now) {
     .map((ev) => adminEventView(ev, now));
   const activeEventCount = events.filter((e) => e.activeNow).length;
   const sumCoins = (list) => list.reduce((sum, u) => sum + (u.coins || 0), 0);
+  const tripleEvery = Math.max(0, Math.floor(Number(db.config.tripleEverySpins) || 0));
+  const tripleSince = Math.max(0, Math.floor(Number(db.meta.tripleCounter) || 0));
   return {
     ok: true, serverTime: now, config: game.publicConfig(db.config),
+    tripleCounter: {
+      every: tripleEvery, since: tripleSince,
+      until: tripleEvery > 0 ? Math.max(0, tripleEvery - tripleSince) : null,
+      symbol: 'event'
+    },
     stats: {
       totalPlayers: real.length, totalBots: bots.length, online: onlineCount(),
       guests: real.filter((u) => u.isGuest).length, banned: users.filter((u) => u.banned).length,
@@ -509,7 +507,7 @@ function buildAdminOverview(now) {
 }
 
 function eventInputFromBody(body) {
-  const keys = ['name', 'description', 'emoji', 'type', 'goal', 'rate', 'rewardType', 'rewardAmount', 'prizeType', 'prizes', 'color', 'startsAt', 'endsAt'];
+  const keys = ['name', 'description', 'emoji', 'type', 'goal', 'rate', 'rewardType', 'rewardAmount', 'prizeType', 'prizes', 'prizeCoins', 'milestones', 'color', 'startsAt', 'endsAt'];
   const out = {};
   for (const k of keys) if (k in body) out[k] = body[k];
   return out;
@@ -658,6 +656,7 @@ async function handlePlayerApi(req, res, pathname, urlObj) {
     const result = game.spin(db, cfg, user, bet, now);
     if (result.error) {
       if (result.code === 'maintenance') return sendError(res, 503, result.error, { maintenance: true });
+      if (result.code === 'pending_action') return sendError(res, 409, result.error, { pendingAction: result.pendingAction || null });
       return sendError(res, 400, result.error);
     }
     user.lastSeenAt = now;
@@ -666,6 +665,59 @@ async function handlePlayerApi(req, res, pathname, urlObj) {
     notifyAdmins({ type: 'refresh', scope: 'overview' });
     return sendJson(res, 200, {
       ok: true, outcome: result.outcome,
+      state: game.buildState(db, user, cfg, now, onlineCount())
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/game/action') {
+    if (cfg.maintenance) return sendError(res, 503, cfg.maintenanceMessage || 'Servidor em manutenção.', { maintenance: true });
+    if (!rateLimit('action:' + user.id, 120, 60 * 1000)) return sendError(res, 429, 'Muitas ações em pouco tempo.');
+    const body = await readJson(req);
+    const ids = feedIds();
+    const result = game.resolvePendingAction(db, cfg, user, body, now);
+    if (result.error) {
+      if (result.code === 'maintenance') return sendError(res, 503, result.error, { maintenance: true });
+      const status = result.code === 'no_pending' || result.code === 'expired' ? 409 : 400;
+      return sendError(res, status, result.error, { code: result.code, state: game.buildState(db, user, cfg, now, onlineCount()) });
+    }
+    user.lastSeenAt = now;
+    saveDb();
+    broadcastNewFeed(ids);
+    notifyAdmins({ type: 'refresh', scope: 'overview' });
+    return sendJson(res, 200, {
+      ok: true, result: result.result,
+      state: game.buildState(db, user, cfg, now, onlineCount())
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/game/pending/cancel') {
+    game.cancelPendingAction(user);
+    saveDb();
+    return sendJson(res, 200, { ok: true, state: game.buildState(db, user, cfg, now, onlineCount()) });
+  }
+
+  if (method === 'POST' && pathname === '/api/game/pet/tiger') {
+    const body = await readJson(req);
+    const result = game.toggleTiger(user, typeof body.active === 'boolean' ? body.active : undefined);
+    saveDb();
+    return sendJson(res, 200, { ok: true, tigerActive: result.tigerActive, state: game.buildState(db, user, cfg, now, onlineCount()) });
+  }
+
+  if (method === 'POST' && pathname === '/api/game/loki') {
+    if (cfg.maintenance) return sendError(res, 503, cfg.maintenanceMessage || 'Servidor em manutenção.', { maintenance: true });
+    if (!rateLimit('loki:' + user.id, 30, 60 * 1000)) return sendError(res, 429, 'Calma! A Roda de Loki precisa descansar.');
+    const ids = feedIds();
+    const result = game.spinLokiWheel(db, cfg, user, now);
+    if (result.error) {
+      const status = result.code === 'cooldown' ? 429 : 400;
+      return sendError(res, status, result.error, { code: result.code, readyAt: result.readyAt || 0 });
+    }
+    user.lastSeenAt = now;
+    saveDb();
+    broadcastNewFeed(ids);
+    notifyAdmins({ type: 'refresh', scope: 'overview' });
+    return sendJson(res, 200, {
+      ok: true, index: result.index, prize: result.prize, readyAt: result.readyAt,
       state: game.buildState(db, user, cfg, now, onlineCount())
     });
   }
@@ -695,6 +747,7 @@ async function handlePlayerApi(req, res, pathname, urlObj) {
     notifyAdmins({ type: 'refresh', scope: 'overview' });
     return sendJson(res, 200, {
       ok: true, builtIndex: result.builtIndex, cost: result.cost, item: result.item,
+      progress: result.progress, itemCompleted: result.itemCompleted, starsGain: result.starsGain,
       completed: result.completed, state: game.buildState(db, user, cfg, now, onlineCount())
     });
   }
@@ -936,7 +989,16 @@ async function adminPatchUser(req, res, auth, userId, now) {
   }
   if ('villageBuilt' in body) {
     if (!Array.isArray(body.villageBuilt) || body.villageBuilt.length !== game.ITEMS_PER_VILLAGE) errors.push('A lista de construções precisa ter 5 posições.');
-    else updates.villageBuilt = body.villageBuilt.map(Boolean);
+    else {
+      const steps = [];
+      for (const v of body.villageBuilt) {
+        if (typeof v === 'boolean') { steps.push(v ? game.BUILDS_PER_ITEM : 0); continue; }
+        const n = Number(v);
+        if (!Number.isInteger(n) || n < 0 || n > game.BUILDS_PER_ITEM) { errors.push('Cada construção deve ter de 0 a ' + game.BUILDS_PER_ITEM + ' etapas.'); break; }
+        steps.push(n);
+      }
+      if (steps.length === game.ITEMS_PER_VILLAGE) updates.villageBuilt = steps;
+    }
   }
   if (errors.length) return sendError(res, 400, errors[0]);
 
@@ -950,10 +1012,10 @@ async function adminPatchUser(req, res, auth, userId, now) {
     return sendJson(res, 200, { ok: true, user: summary, changed: [] });
   }
   const villageChanged = changed.includes('village') && !changed.includes('villageBuilt') && updates.village !== user.village;
-  const nextBuilt = villageChanged ? new Array(game.ITEMS_PER_VILLAGE).fill(false)
+  const nextBuilt = villageChanged ? new Array(game.ITEMS_PER_VILLAGE).fill(0)
     : (updates.villageBuilt !== undefined ? updates.villageBuilt : user.villageBuilt);
-  if (nextBuilt.filter(Boolean).length >= game.ITEMS_PER_VILLAGE) {
-    return sendError(res, 400, 'Não deixe os 5 itens construídos: o 5º item conclui a vila. Use no máximo 4 itens ou aumente o número da vila.');
+  if (nextBuilt.filter((p) => Number(p) >= game.BUILDS_PER_ITEM).length >= game.ITEMS_PER_VILLAGE) {
+    return sendError(res, 400, 'Não deixe os 5 itens concluídos: o 5º item conclui a vila. Reduza alguma etapa ou aumente o número da vila.');
   }
   for (const key of changed) user[key] = updates[key];
   if (villageChanged) user.villageBuilt = nextBuilt.slice();
@@ -967,7 +1029,7 @@ async function adminPatchUser(req, res, auth, userId, now) {
   } else if (!user.banned) {
     sendToUser(user.id, { type: 'refresh', reason: 'admin', toast: '🛠️ Um administrador atualizou sua conta.' });
   }
-  const detail = changed.map((k) => k === 'villageBuilt' ? 'villageBuilt=[' + user.villageBuilt.map((b) => (b ? '1' : '0')).join('') + ']' : k + '=' + String(user[k]).slice(0, 40)).join(', ');
+  const detail = changed.map((k) => k === 'villageBuilt' ? 'villageBuilt=[' + user.villageBuilt.map((b) => String(Number(b) || 0)).join(',') + ']' : k + '=' + String(user[k]).slice(0, 40)).join(', ');
   audit(auth, user.banned && !wasBanned ? 'Jogador banido' : (wasBanned && !user.banned ? 'Jogador desbanido' : 'Jogador editado'), user.name + ' (@' + user.username + '): ' + detail, now);
   saveDb();
   notifyAdmins({ type: 'refresh', scope: 'overview' });
