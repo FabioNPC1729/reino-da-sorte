@@ -5,23 +5,25 @@
   const ADMIN_KEY = 'reino_admin_info';
 
   const PRESETS = {
-    coin: { label: '💰 3x Moedas — prêmio grande', symbols: ['coin', 'coin', 'coin'] },
-    pair: { label: '💰💰 Par de moedas + símbolo extra', symbols: ['coin', 'coin', 'pig'] },
+    coin: { label: '🪙 3x Moedas — prêmio grande', symbols: ['coin', 'coin', 'coin'] },
+    pair: { label: '🪙🪙 Par de moedas + símbolo extra', symbols: ['coin', 'coin', 'pig'] },
+    bag: { label: '💰 3x Saco de moedas', symbols: ['bag', 'bag', 'bag'] },
     hammer: { label: '🔨 Ataque com 3 martelos', symbols: ['hammer', 'hammer', 'hammer'] },
-    pig: { label: '🐷 Roubo com 3 porcos', symbols: ['pig', 'pig', 'pig'] },
+    pig: { label: '🐷 Invasão com 3 porcos', symbols: ['pig', 'pig', 'pig'] },
     shield: { label: '🛡️ Escudo com 3 escudos', symbols: ['shield', 'shield', 'shield'] },
-    energy: { label: '⚡ Energia com 3 relâmpagos', symbols: ['energy', 'energy', 'energy'] },
-    chest: { label: '🎁 Cofre mágico com 3 baús', symbols: ['chest', 'chest', 'chest'] },
+    spins: { label: '⚡ 3x Relâmpagos — giros grátis', symbols: ['spins', 'spins', 'spins'] },
+    event: { label: '🎪 3x Símbolo do evento — 10 pts', symbols: ['event', 'event', 'event'] },
     none: { label: '😶 Sem prêmio (3 símbolos diferentes)', symbols: ['coin', 'hammer', 'pig'] }
   };
 
   const FALLBACK_SYMBOLS = [
-    { id: 'coin', name: 'Moedas', emoji: '💰' },
+    { id: 'coin', name: 'Moedas', emoji: '🪙' },
+    { id: 'bag', name: 'Saco de moedas', emoji: '💰' },
     { id: 'hammer', name: 'Ataque', emoji: '🔨' },
-    { id: 'pig', name: 'Roubo', emoji: '🐷' },
+    { id: 'pig', name: 'Invasão', emoji: '🐷' },
     { id: 'shield', name: 'Escudo', emoji: '🛡️' },
-    { id: 'energy', name: 'Energia', emoji: '⚡' },
-    { id: 'chest', name: 'Cofre', emoji: '🎁' }
+    { id: 'spins', name: 'Giros grátis', emoji: '⚡' },
+    { id: 'event', name: 'Evento', emoji: '🎪' }
   ];
 
   const AVATARS = ['🦊', '🐼', '🐸', '🦁', '🐙', '🐵', '🐯', '🐰', '🦄', '🐲', '🐷', '🦉', '🐨', '🐺'];
@@ -421,7 +423,15 @@
       { cls: 'is-blue', ico: '🎉', label: 'Eventos ativos', value: fmt(s.activeEvents), raw: s.activeEvents, foot: 'resgates hoje: <strong>' + fmt(s.claimsToday) + '</strong>' },
       { cls: 'is-green', ico: '💰', label: 'Moedas em circulação', value: shortNum(s.coinsInCirculation), raw: s.coinsInCirculation, foot: 'reais: <strong>' + shortNum(s.coinsRealPlayers) + '</strong> · bots: ' + shortNum(s.coinsBots) },
       { cls: 'is-purple', ico: '✨', label: 'Novos hoje', value: fmt(s.newToday), raw: s.newToday, foot: 'total ganho: <strong>' + shortNum(s.totalCoinsWon) + '</strong>' },
-      { cls: 'is-red', ico: '⛔', label: 'Banidos / VIP', value: fmt(s.banned) + ' / ' + fmt(s.vip), raw: s.banned, foot: 'banidos hoje não são contabilizados' }
+      { cls: 'is-red', ico: '⛔', label: 'Banidos / VIP', value: fmt(s.banned) + ' / ' + fmt(s.vip), raw: s.banned, foot: 'banidos hoje não são contabilizados' },
+      (() => {
+        const tc = o.tripleCounter || {};
+        const every = Number(tc.every) || 0;
+        const since = Number(tc.since) || 0;
+        const until = Number(tc.until) || 0;
+        return { cls: 'is-gold', ico: '🎪', label: 'Trinca do evento', value: every > 0 ? (fmt(since) + '/' + fmt(every)) : 'Desligada', raw: since,
+          foot: every > 0 ? 'falta' + (until === 1 ? '' : 'm') + ' <strong>' + fmt(until) + '</strong> giro(s) para 3x 🎪' : 'configure "a cada N giros"' };
+      })()
     ];
     $('#overviewStats').innerHTML = stats.map((st) =>
       '<div class="stat ' + st.cls + '">' +
@@ -462,7 +472,7 @@
       return '<div class="mini-row">' +
         '<span class="mini-ico">' + esc(ev.emoji || '🎉') + '</span>' +
         '<div class="mini-body"><div class="mini-title">' + esc(ev.name) + '</div>' +
-        '<div class="mini-sub">' + esc(ev.type === 'tournament' ? 'Torneio' : 'Meta de progresso') + ' · ' + fmt(ev.participants) + ' participante(s)</div></div>' +
+        '<div class="mini-sub">' + esc(ev.type === 'bar' ? 'Barra de prêmios' : (ev.type === 'tournament' ? 'Torneio' : 'Meta de progresso')) + ' · ' + fmt(ev.participants) + ' participante(s)</div></div>' +
         '<div class="mini-right"><span class="pill ' + st.cls + '">' + esc(st.label) + '</span></div>' +
       '</div>';
     }).join('') : emptyHtml('🎉', 'Nenhum evento cadastrado ainda.');
@@ -480,8 +490,8 @@
     $('#overviewSpinLogs').innerHTML = logs.length ? logs.map((l) => {
       const syms = (l.symbols || []).map((id) => symbolInfo(id).emoji).join(' ');
       const bits = ['aposta ' + fmt(l.bet), 'prêmio ' + fmt(l.payout)];
-      if (l.steal) bits.push('roubo ' + fmt(l.steal));
-      if (l.energy) bits.push('+' + fmt(l.energy) + ' giros');
+      if (l.steal) bits.push('saque ' + fmt(l.steal));
+      if (l.spinsGain || l.energy) bits.push('+' + fmt(l.spinsGain || l.energy) + ' giros');
       if (l.forced) bits.push('forçado');
       return '<div class="mini-row">' +
         '<span class="mini-ico">' + esc(syms || '🎰') + '</span>' +
@@ -567,7 +577,7 @@
       if (u.vip) tags.push('<span class="tag tag-vip">VIP</span>');
       if (u.isBot) tags.push('<span class="tag tag-bot">Bot</span>');
       if (u.isGuest) tags.push('<span class="tag tag-guest">Convidado</span>');
-      const built = Array.isArray(u.villageBuilt) ? u.villageBuilt.filter(Boolean).length : 0;
+      const built = Array.isArray(u.villageBuilt) ? u.villageBuilt.filter((p) => Number(p) >= 6).length : 0;
       return '<div class="user-row' + (u.banned ? ' is-banned' : '') + '">' +
         '<div class="user-id">' +
           '<span class="avatar-chip">' + esc(u.avatar || '🙂') + '</span>' +
@@ -617,9 +627,12 @@
     const avatarOptions = AVATARS.map((a) => '<option value="' + esc(a) + '"' + (a === u.avatar ? ' selected' : '') + '>' + esc(a) + '</option>').join('');
     let avatarExtra = '';
     if (u.avatar && !AVATARS.includes(u.avatar)) avatarExtra = '<option value="' + esc(u.avatar) + '" selected>' + esc(u.avatar) + '</option>';
-    const built = [0, 1, 2, 3, 4].map((i) => Array.isArray(u.villageBuilt) && u.villageBuilt[i]);
-    const checkPills = built.map((on, i) =>
-      '<label class="check-pill' + (on ? ' is-on' : '') + '"><input type="checkbox" name="built" value="' + i + '"' + (on ? ' checked' : '') + '> Item ' + (i + 1) + '</label>'
+    const built = [0, 1, 2, 3, 4].map((i) => {
+      const v = Array.isArray(u.villageBuilt) ? u.villageBuilt[i] : 0;
+      return v === true ? 6 : (Number(v) || 0);
+    });
+    const checkPills = built.map((steps, i) =>
+      '<label class="field built-step"><span>Item ' + (i + 1) + ' <small>' + steps + '/6 ⭐</small></span><input type="number" name="built" data-build-index="' + i + '" min="0" max="6" step="1" value="' + steps + '"></label>'
     ).join('');
     const st = u.stats || {};
     const statsKv = [
@@ -652,7 +665,7 @@
           '<label class="field"><span>Número da vila</span><input name="village" type="number" min="1" max="100000" step="1" value="' + esc(u.village) + '" data-initial="' + esc(u.village) + '" required></label>' +
           '<label class="field"><span>Aposta selecionada</span><select name="betIndex">' + betOptions + '</select></label>' +
         '</div>' +
-        '<div class="field"><span>Construções da vila <small>o 5º item conclui a vila automaticamente</small></span><div class="check-row" id="userBuiltRow">' + checkPills + '</div></div>' +
+        '<div class="field"><span>Construções da vila <small>cada item tem 6 etapas (6 ⭐); 5 itens completos = 30 ⭐ e conclui a vila automaticamente</small></span><div class="form-grid built-grid" id="userBuiltRow">' + checkPills + '</div></div>' +
         '<div class="form-grid">' +
           '<div class="field"><span>Conta</span>' +
             '<div class="config-toggle-row" style="margin:0">' +
@@ -728,11 +741,16 @@
     const villageInput = editForm.querySelector('input[name="village"]');
     villageInput.addEventListener('change', () => {
       if (String(villageInput.value) !== String(villageInput.dataset.initial || '')) {
-        $$('input[name="built"]', editForm).forEach((cb) => { cb.checked = false; cb.closest('.check-pill').classList.remove('is-on'); });
+        $$('input[name="built"]', editForm).forEach((inp) => { inp.value = '0'; const sm = inp.closest('.built-step'); if (sm) sm.querySelector('small').textContent = '0/6 ⭐'; });
       }
     });
-    $$('input[name="built"]', editForm).forEach((cb) => {
-      cb.addEventListener('change', () => { cb.closest('.check-pill').classList.toggle('is-on', cb.checked); });
+    $$('input[name="built"]', editForm).forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const v = Math.max(0, Math.min(6, Math.round(Number(inp.value) || 0)));
+        inp.value = String(v);
+        const sm = inp.closest('.built-step');
+        if (sm) sm.querySelector('small').textContent = v + '/6 ⭐';
+      });
     });
 
     editForm.addEventListener('submit', async (e) => {
@@ -751,7 +769,7 @@
         banned: editForm.querySelector('input[name="banned"]').checked,
         banReason: editForm.querySelector('input[name="banReason"]').value.trim(),
         note: editForm.querySelector('textarea[name="note"]').value.trim(),
-        villageBuilt: [0, 1, 2, 3, 4].map((i) => editForm.querySelector('input[name="built"][value="' + i + '"]').checked)
+        villageBuilt: [0, 1, 2, 3, 4].map((i) => Number((editForm.querySelector('input[name="built"][data-build-index="' + i + '"]') || {}).value) || 0)
       };
       if (!payload.name) { toast('Informe o nome do jogador.', 'error'); return; }
       if (Object.values({ coins: payload.coins, spins: payload.spins, stars: payload.stars, shields: payload.shields, village: payload.village }).some((n) => !Number.isInteger(n) || n < 0)) {
@@ -938,14 +956,25 @@
     root.innerHTML = events.map((ev) => {
       const st = eventStatusInfo(ev);
       const isProgress = ev.type === 'progress';
+      const isBar = ev.type === 'bar';
+      const typeLabel = isBar ? 'Barra de prêmios' : (isProgress ? 'Meta de progresso' : 'Torneio');
       const rows = ev.status === 'ended' && Array.isArray(ev.results) ? ev.results : (ev.leaderboard || []);
       const topRows = rows.slice(0, 5);
-      const podium = (ev.prizes || []).slice(0, 3).map((p, i) => (i + 1) + 'º ' + fmt(p)).join(' · ');
+      const coinPrizes = Array.isArray(ev.prizeCoins) ? ev.prizeCoins : [0, 0, 0];
+      const podium = (ev.prizes || []).slice(0, 3).map((p, i) => {
+        const bits = [];
+        if (p > 0) bits.push(fmt(p) + ' ' + unitLabel(ev.prizeType));
+        if (Number(coinPrizes[i]) > 0) bits.push(fmt(coinPrizes[i]) + ' moedas');
+        return bits.length ? (i + 1) + 'º ' + bits.join(' + ') : '';
+      }).filter(Boolean).join(' · ');
       const metaStats =
-        (isProgress
-          ? '<div class="event-stat"><span>Meta</span><strong>' + fmt(ev.goal) + ' pts</strong></div>' +
-            '<div class="event-stat"><span>Prêmio</span><strong>+' + fmt(ev.rewardAmount) + ' ' + esc(rewardLabel(ev.rewardType)) + '</strong></div>'
-          : '<div class="event-stat"><span>Pódio (' + esc(unitLabel(ev.prizeType)) + ')</span><strong>' + esc(podium || 'sem prêmios') + '</strong></div>');
+        (isBar
+          ? '<div class="event-stat"><span>Marcos</span><strong>' + fmt((ev.milestones || []).length) + ' prêmios</strong></div>' +
+            '<div class="event-stat"><span>Meta final</span><strong>' + fmt(ev.goal) + ' pts</strong></div>'
+          : (isProgress
+            ? '<div class="event-stat"><span>Meta</span><strong>' + fmt(ev.goal) + ' pts</strong></div>' +
+              '<div class="event-stat"><span>Prêmio</span><strong>+' + fmt(ev.rewardAmount) + ' ' + esc(rewardLabel(ev.rewardType)) + '</strong></div>'
+            : '<div class="event-stat"><span>Pódio (' + esc(unitLabel(ev.prizeType)) + ')</span><strong>' + esc(podium || 'sem prêmios') + '</strong></div>'));
       const actions =
         '<button type="button" class="btn btn-ghost btn-small" data-ev-action="edit" data-ev-id="' + esc(ev.id) + '">✏️ Editar</button>' +
         (ev.status === 'draft' || ev.status === 'scheduled'
@@ -961,7 +990,10 @@
             topRows.map((r, idx) => {
               const rank = r.rank || (idx + 1);
               const cls = rank === 1 ? ' is-first' : (rank === 2 ? ' is-second' : (rank === 3 ? ' is-third' : ''));
-              const reward = r.reward > 0 ? '<span class="result-reward">+' + fmt(r.reward) + ' ' + esc(rewardLabel(r.rewardType || ev.prizeType)) + '</span>' : '';
+              const rBits = [];
+              if (r.reward > 0) rBits.push('+' + fmt(r.reward) + ' ' + esc(rewardLabel(r.rewardType || ev.prizeType)));
+              if (r.rewardCoins > 0) rBits.push('+' + fmt(r.rewardCoins) + ' moedas');
+              const reward = rBits.length ? '<span class="result-reward">' + rBits.join(' + ') + '</span>' : '';
               return '<div class="result-row' + cls + '">' +
                 '<span class="result-rank">' + rank + '</span>' +
                 '<span class="result-name">' + esc((r.avatar ? r.avatar + ' ' : '') + (r.name || 'Jogador')) + '</span>' +
@@ -974,7 +1006,7 @@
         '<div class="event-top">' +
           '<span class="event-emoji" style="box-shadow: inset 0 0 0 1px ' + esc(ev.color || '#ffb347') + '55">' + esc(ev.emoji || '🎉') + '</span>' +
           '<div class="event-title">' +
-            '<h3>' + esc(ev.name) + ' <span class="pill ' + st.cls + '">' + esc(st.label) + '</span> <span class="pill">' + esc(isProgress ? 'Meta de progresso' : 'Torneio') + '</span></h3>' +
+            '<h3>' + esc(ev.name) + ' <span class="pill ' + st.cls + '">' + esc(st.label) + '</span> <span class="pill">' + esc(typeLabel) + '</span></h3>' +
             (ev.description ? '<p class="event-desc">' + esc(ev.description) + '</p>' : '') +
             '<div class="event-meta">' +
               '<span>Período: <strong>' + esc(ev.startsAt ? fmtDate(ev.startsAt) : 'início livre') + '</strong> até <strong>' + esc(ev.endsAt ? fmtDate(ev.endsAt) : 'sem término') + '</strong></span>' +
@@ -1024,12 +1056,31 @@
       payload.goal = goal;
       payload.rewardType = val('rewardType').value;
       payload.rewardAmount = rewardAmount;
+    } else if (type === 'bar') {
+      const raw = String(val('milestones').value || '').trim();
+      const milestones = [];
+      if (raw) {
+        raw.split(/\r?\n/).forEach((line, idx) => {
+          const txt = line.trim();
+          if (!txt) return;
+          const parts = txt.split('|').map((p) => p.trim());
+          const points = Number(parts[0]);
+          if (!Number.isInteger(points) || points < 1) throw new Error('Marco ' + (idx + 1) + ': os pontos precisam ser um inteiro maior que zero.');
+          const num = (i) => { const n = Number(parts[i] || 0); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+          milestones.push({ points: points, emoji: parts[1] || '🎁', label: parts[2] || '', spins: num(3), coins: num(4), cards: num(5), shields: num(6) });
+        });
+      }
+      if (milestones.length > 20) throw new Error('A barra pode ter no máximo 20 marcos.');
+      payload.milestones = milestones;
     } else {
       const prizes = ['prize0', 'prize1', 'prize2'].map((n) => Number(val(n).value));
       if (prizes.some((p) => !Number.isInteger(p) || p < 0)) throw new Error('Os prêmios do pódio devem ser inteiros não negativos.');
       if (prizes.every((p) => p === 0)) throw new Error('Defina ao menos um prêmio maior que zero para o pódio.');
+      const prizeCoins = ['prizeCoin0', 'prizeCoin1', 'prizeCoin2'].map((n) => Number(val(n).value || 0));
+      if (prizeCoins.some((p) => !Number.isInteger(p) || p < 0)) throw new Error('As moedas do pódio devem ser inteiros não negativos.');
       payload.prizeType = val('prizeType').value;
       payload.prizes = prizes;
+      payload.prizeCoins = prizeCoins;
     }
     return payload;
   }
@@ -1038,11 +1089,16 @@
     const isEdit = !!ev;
     const e = ev || {
       name: '', description: '', emoji: '🎉', type: 'progress', goal: 100, rate: 1,
-      rewardType: 'spins', rewardAmount: 10, prizeType: 'coins', prizes: [10000, 5000, 2500],
-      color: '#ffb347', startsAt: null, endsAt: null
+      rewardType: 'spins', rewardAmount: 10, prizeType: 'spins', prizes: [300, 150, 80], prizeCoins: [50000, 25000, 10000],
+      milestones: [], color: '#ffb347', startsAt: null, endsAt: null
     };
     const prizes = (e.prizes && e.prizes.length ? e.prizes : [0, 0, 0]).slice();
     while (prizes.length < 3) prizes.push(0);
+    const prizeCoins = (e.prizeCoins && e.prizeCoins.length ? e.prizeCoins : [0, 0, 0]).slice();
+    while (prizeCoins.length < 3) prizeCoins.push(0);
+    const msText = (e.milestones || []).map((m) =>
+      [m.points, m.emoji || '🎁', m.label || '', m.spins || 0, m.coins || 0, m.cards || 0, m.shields || 0].join(' | ')
+    ).join('\n');
     const rewardTypeOptions = [['spins', 'Giros'], ['coins', 'Moedas'], ['shield', 'Escudo']].map(([v, l]) =>
       '<option value="' + v + '"' + (e.rewardType === v ? ' selected' : '') + '>' + l + '</option>').join('');
     const prizeTypeOptions = [['coins', 'Moedas'], ['spins', 'Giros'], ['shield', 'Escudo']].map(([v, l]) =>
@@ -1056,8 +1112,14 @@
           '<label class="field"><span>Ícone</span><input name="emoji" type="text" maxlength="8" value="' + esc(e.emoji || '🎉') + '" style="text-align:center;font-size:18px"></label>' +
           '<label class="field"><span>Cor</span><input name="color" type="color" value="' + esc(e.color || '#ffb347') + '"></label>' +
           '<label class="field span-2"><span>Descrição <small>opcional, até 200 caracteres</small></span><textarea name="description" rows="2" maxlength="200" placeholder="Explique como o evento funciona…">' + esc(e.description || '') + '</textarea></label>' +
-          '<label class="field"><span>Tipo de evento</span><select name="type"><option value="progress"' + (e.type === 'progress' ? ' selected' : '') + '>Meta de progresso (resgate individual)</option><option value="tournament"' + (e.type === 'tournament' ? ' selected' : '') + '>Torneio (pódio premiado no encerramento)</option></select></label>' +
-          '<label class="field"><span>Pontos por moeda apostada</span><input name="rate" type="number" min="0.1" max="100" step="0.1" value="' + esc(e.rate || 1) + '" required><small>Ex.: 1,5 → aposta de 10 vale 15 pontos.</small></label>' +
+          '<label class="field"><span>Tipo de evento</span><select name="type"><option value="bar"' + (e.type === 'bar' ? ' selected' : '') + '>Barra de prêmios (estilo Coin Master, vários marcos)</option><option value="progress"' + (e.type === 'progress' ? ' selected' : '') + '>Meta de progresso (resgate individual)</option><option value="tournament"' + (e.type === 'tournament' ? ' selected' : '') + '>Torneio (pódio premiado no encerramento)</option></select></label>' +
+          '<label class="field"><span>Multiplicador de pontos (rate)</span><input name="rate" type="number" min="0.1" max="100" step="0.1" value="' + esc(e.rate || 1) + '" required><small>Barra: 1/2/10 pts fixos do símbolo 🎪. Torneio: bet × rate. Meta: rate × aposta.</small></label>' +
+        '</div>' +
+        '<div class="modal-section" id="evBarGroup"' + (e.type === 'bar' ? '' : ' hidden') + '>' +
+          '<h3>🎪 Barra de prêmios — marcos</h3>' +
+          '<label class="field"><span>Um marco por linha <small>pontos | emoji | nome | giros | moedas | cartas | escudos</small></span>' +
+            '<textarea name="milestones" rows="6" placeholder="5 | ⚡ | Giros grátis | 10 | 0 | 0 | 0&#10;20 | 🪙 | Saco de moedas | 0 | 5000 | 0 | 0&#10;50 | 🎁 | Baú com cartas | 0 | 0 | 2 | 0">' + esc(msText) + '</textarea></label>' +
+          '<div class="card-sub">Se deixar em branco, o servidor cria os 9 marcos padrão (5 a 220 pts). O símbolo 🎪 dá 1 pt (1 igual), 2 pts (2 iguais) ou 10 pts × aposta (3 iguais). Os jogadores resgatam cada marco na ordem ao atingir os pontos.</div>' +
         '</div>' +
         '<div class="modal-section" id="evProgressGroup"' + (e.type === 'progress' ? '' : ' hidden') + '>' +
           '<h3>🎯 Meta de progresso</h3>' +
@@ -1074,10 +1136,13 @@
             '<label class="field"><span>Tipo de prêmio</span><select name="prizeType">' + prizeTypeOptions + '</select></label>' +
             '<div></div>' +
             ['1º lugar', '2º lugar', '3º lugar'].map((label, i) =>
-              '<label class="field"><span>' + label + '</span><input name="prize' + i + '" type="number" min="0" max="100000000" step="1" value="' + esc(prizes[i] || 0) + '"></label>'
+              '<label class="field"><span>' + label + ' — ' + esc(unitLabel(e.prizeType)) + '</span><input name="prize' + i + '" type="number" min="0" max="100000000" step="1" value="' + esc(prizes[i] || 0) + '"></label>'
+            ).join('') +
+            ['1º lugar', '2º lugar', '3º lugar'].map((label, i) =>
+              '<label class="field"><span>' + label + ' — moedas extras</span><input name="prizeCoin' + i + '" type="number" min="0" max="100000000" step="1" value="' + esc(prizeCoins[i] || 0) + '"></label>'
             ).join('') +
           '</div>' +
-          '<div class="card-sub">Os três primeiros do ranking recebem os prêmios automaticamente quando o evento for encerrado. Use 0 para não premiar uma posição.</div>' +
+          '<div class="card-sub">Os três primeiros do ranking recebem os prêmios (e moedas extras, se definidas) automaticamente quando o evento for encerrado. Use 0 para não premiar uma posição.</div>' +
         '</div>' +
         '<div class="modal-section">' +
           '<h3>🗓️ Período <small>horário do seu dispositivo</small></h3>' +
@@ -1100,7 +1165,7 @@
       size: 'lg',
       ariaLabel: isEdit ? 'Editar evento' : 'Novo evento',
       title: isEdit ? '✏️ Editar evento' : '🎉 Novo evento',
-      sub: isEdit ? 'Alterações afetam o evento já existente.' : 'Escolha entre meta de progresso ou torneio com pódio.',
+      sub: isEdit ? 'Alterações afetam o evento já existente.' : 'Escolha entre barra de prêmios, meta de progresso ou torneio com pódio.',
       body: body,
       footer: footer
     });
@@ -1109,6 +1174,7 @@
     const errEl = $('#eventFormError');
     const typeSel = form.querySelector('[name="type"]');
     typeSel.addEventListener('change', () => {
+      $('#evBarGroup').hidden = typeSel.value !== 'bar';
       $('#evProgressGroup').hidden = typeSel.value !== 'progress';
       $('#evTourneyGroup').hidden = typeSel.value !== 'tournament';
     });
@@ -1493,7 +1559,9 @@
           numField('initialSpins', 'Giros iniciais', 'Quantidade ao criar a conta.', { min: 0, max: 1000000 }) +
           numField('initialShields', 'Escudos iniciais', 'Não pode passar do máximo.', { min: 0, max: 20 }) +
           numField('maxShields', 'Máximo de escudos', 'Limite de escudos por jogador.', { min: 1, max: 20 }) +
-          numField('spinCap', 'Limite de giros', 'Acima disso a recarga automática pausa.', { min: 1, max: 1000000 }) +
+          numField('spinCap', 'Limite base de giros', 'Limite na Vila 1. Acima disso a recarga automática pausa.', { min: 1, max: 1000000 }) +
+          numField('spinCapPerVillage', 'Giros extras por vila', 'Cada vila concluída soma isso ao limite de giros.', { min: 0, max: 1000 }) +
+          numField('tripleEverySpins', 'Trinca do evento a cada N giros', '0 desliga. Ao chegar em N, o próximo giro força 3x 🎪 (10 pts × aposta). O contador zera.', { min: 0, max: 1000000 }) +
           numField('spinRegenSeconds', 'Recarga de 1 giro (segundos)', 'Ex.: 60 = 1 giro por minuto. Use 0 para desativar a recarga.', { min: 0, max: 86400 }) +
           numField('dailyBonusCoins', 'Bônus diário — moedas', 'Prêmio do check-in diário.', { min: 0, max: 1000000000 }) +
           numField('dailyBonusSpins', 'Bônus diário — giros', 'Prêmio do check-in diário.', { min: 0, max: 100000 }) +
@@ -1504,19 +1572,19 @@
         '</div>' +
       '</div>' +
       '<div class="card config-section">' +
-        '<div class="config-section-head"><span class="mini-ico">⚔️</span><div><h3>Risco, apostas e prêmios</h3><p>Ataques e roubos usam o cofre do alvo como base, limitado pelo teto multiplicado pela aposta.</p></div></div>' +
+        '<div class="config-section-head"><span class="mini-ico">⚔️</span><div><h3>Ataque, invasão, pet e apostas</h3><p>As ações de ataque e invasão são minigames interativos: a base é multiplicada pela aposta e pelo multiplicador global; o escudo reduz o ataque pela metade e o tigre dobra o ataque.</p></div></div>' +
         '<div class="config-grid">' +
-          numField('attackStealPct', 'Ataque: % do cofre roubada', 'Em %, ex.: 8 = 8% do cofre do alvo.', { min: 0, max: 50, step: '0.5', pct: true, value: pctVal('attackStealPct') }) +
-          numField('raidStealPct', 'Roubo: % do cofre roubada', 'Em %, ex.: 8 = 8% do cofre do alvo.', { min: 0, max: 50, step: '0.5', pct: true, value: pctVal('raidStealPct') }) +
-          numField('attackStealCapMult', 'Ataque: teto (x aposta)', 'Limite máximo de moedas roubadas.', { min: 0, max: 10000 }) +
-          numField('raidStealCapMult', 'Roubo: teto (x aposta)', 'Limite máximo de moedas roubadas.', { min: 0, max: 10000 }) +
-          numField('payoutMultiplier', 'Multiplicador global de prêmios', '1 = normal; 2 = dobra todos os prêmios da roleta.', { min: 0.1, max: 20, step: '0.05' }) +
+          numField('attackBaseReward', 'Ataque: base (x aposta)', 'Recompensa base do ataque antes dos multiplicadores do minigame.', { min: 0, max: 10000, step: '0.5' }) +
+          numField('raidBaseReward', 'Invasão: base (x aposta)', 'Recompensa base da invasão antes dos multiplicadores do minigame.', { min: 0, max: 10000, step: '0.5' }) +
+          numField('tigerMultiplier', 'Pet Tigre: multiplicador', 'Multiplicador do ataque quando o tigre está ativo.', { min: 1, max: 20, step: '0.1' }) +
+          numField('lokiCooldownHours', 'Roda de Loki: recarga (horas)', 'Tempo entre giros grátis da Roda de Loki.', { min: 0, max: 168, step: '0.5' }) +
+          numField('payoutMultiplier', 'Multiplicador global de prêmios', '1 = normal; 2 = dobra todos os prêmios da roleta e das ações.', { min: 0.1, max: 20, step: '0.05' }) +
           '<label class="field"><span>Aposta padrão</span><select data-cfg="defaultBetIndex" id="defaultBetSelect">' + betOptions + '</select><small>Opção pré-selecionada para novos jogadores.</small></label>' +
           '<label class="field span-2"><span>Lista de apostas <small>valores em moedas, separados por vírgula</small></span><input type="text" data-cfg="bets" id="betsInput" class="bets-input" value="' + esc((cfg.bets || []).join(', ')) + '" required><small>De 2 a 20 valores únicos, entre 1 e 1.000.000.000. A ordem é crescente.</small></label>' +
         '</div>' +
       '</div>' +
       '<div class="card config-section">' +
-        '<div class="config-section-head"><span class="mini-ico">🎰</span><div><h3>Símbolos da roleta</h3><p>Peso define a chance (maior = mais frequente). Prêmio é o multiplicador da aposta para 3 iguais; o par de moedas paga o valor de “Par”.</p></div></div>' +
+        '<div class="config-section-head"><span class="mini-ico">🎰</span><div><h3>Símbolos da roleta</h3><p>Peso define a chance (maior = mais frequente). Em 3 iguais: 🪙/💰/⚡ usam o Prêmio 3x; 🔨/🐷 abrem o minigame; 🛡️ dá 1 escudo independente do prêmio; 🎪 pontua no evento (1/2/10 pts × aposta, o Prêmio 3x não é usado). O par 🪙🪙 paga “Par”.</p></div></div>' +
         '<div style="overflow-x:auto">' +
           '<table class="sym-table"><thead><tr><th>Símbolo</th><th>Emoji</th><th>Nome</th><th>Peso (0–1000)</th><th>Prêmio 3x</th><th>Par (moedas)</th><th>Ativo</th></tr></thead><tbody>' + symRows + '</tbody></table>' +
         '</div>' +
@@ -1593,7 +1661,9 @@
       initialSpins: num('initialSpins', 'Giros iniciais'),
       initialShields: num('initialShields', 'Escudos iniciais'),
       maxShields: num('maxShields', 'Máximo de escudos'),
-      spinCap: num('spinCap', 'Limite de giros'),
+      spinCap: num('spinCap', 'Limite base de giros'),
+      spinCapPerVillage: num('spinCapPerVillage', 'Giros extras por vila'),
+      tripleEverySpins: num('tripleEverySpins', 'Trinca do evento a cada N giros'),
       spinRegenSeconds: num('spinRegenSeconds', 'Recarga de 1 giro'),
       dailyBonusCoins: num('dailyBonusCoins', 'Bônus diário — moedas'),
       dailyBonusSpins: num('dailyBonusSpins', 'Bônus diário — giros'),
@@ -1601,10 +1671,10 @@
       itemCostGrowth: num('itemCostGrowth', 'Crescimento do custo'),
       villageCompleteCoins: num('villageCompleteCoins', 'Bônus por concluir vila — moedas'),
       villageCompleteStars: num('villageCompleteStars', 'Bônus por concluir vila — estrelas'),
-      attackStealPct: num('attackStealPct', 'Ataque: % do cofre', { pct: true }),
-      raidStealPct: num('raidStealPct', 'Roubo: % do cofre', { pct: true }),
-      attackStealCapMult: num('attackStealCapMult', 'Ataque: teto'),
-      raidStealCapMult: num('raidStealCapMult', 'Roubo: teto'),
+      attackBaseReward: num('attackBaseReward', 'Ataque: base'),
+      raidBaseReward: num('raidBaseReward', 'Invasão: base'),
+      tigerMultiplier: num('tigerMultiplier', 'Pet Tigre: multiplicador'),
+      lokiCooldownHours: num('lokiCooldownHours', 'Roda de Loki: recarga'),
       payoutMultiplier: num('payoutMultiplier', 'Multiplicador global de prêmios'),
       defaultBetIndex: Number(str('defaultBetIndex'))
     };
