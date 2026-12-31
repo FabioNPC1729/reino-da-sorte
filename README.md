@@ -36,6 +36,29 @@ Sem `npm install`: o projeto não tem dependências.
 | `ADMIN_USER` | `admin` | Usuário admin inicial |
 | `ADMIN_PASSWORD` | `admin123` | Senha admin inicial (mín. 6 caracteres) |
 | `TRUST_PROXY` | desligado | Defina `1` atrás de proxy reverso (usa `X-Forwarded-For`) |
+| `UPSTASH_REDIS_REST_URL` | — | URL REST do banco Upstash Redis (ativa a persistência externa) |
+| `UPSTASH_REDIS_REST_TOKEN` | — | Token REST do Upstash Redis |
+| `UPSTASH_DB_KEY` | `reino-da-sorte:db` | Nome da chave onde o banco é salvo no Upstash |
+
+## ☁️ Persistência gratuita com Upstash (recomendado para Render Free)
+
+Em planos gratuitos sem disco (como a Render Free), o sistema de arquivos é temporário. Para os dados sobreviverem a reinícios e hibernações, o jogo usa um banco externo **Upstash Redis** (plano grátis, sem cartão de crédito):
+
+1. Crie uma conta grátis em https://console.upstash.com (dá para entrar com GitHub).
+2. **Create Database**: nome `reino-da-sorte`, região mais próxima (ex.: `us-east-1`), plano **Free**, TLS ativado.
+3. Abra o banco → aba **REST API** (ou **Details**) e copie:
+   - `UPSTASH_REDIS_REST_URL` (ex.: `https://xxxx.upstash.io`)
+   - `UPSTASH_REDIS_REST_TOKEN`
+4. No painel da hospedagem (Render → serviço → **Environment**), adicione:
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+   - `UPSTASH_DB_KEY` = `reino-da-sorte:db`
+   - `ADMIN_PASSWORD` = sua senha forte de administrador
+5. Salve/redeploy. Confira em `GET /api/health`: o campo `storage.mode` deve mostrar `upstash`.
+
+Como funciona: o jogo mantém o banco em memória para velocidade, grava uma cópia local a cada alteração e sincroniza o JSON no Upstash (com agrupamento de escritas a cada ~250 ms e nova tentativa em caso de falha). Ao iniciar, carrega o Upstash primeiro; se a chave ainda não existir, migra a cópia local (ou cria um banco novo). Na primeira subida com Upstash vazio, o `ADMIN_PASSWORD` define a senha do admin. Limite grátis do Upstash: 500 mil comandos/mês e 256 MB — suficiente para milhares de jogadores casuais.
+
+> Sem `UPSTASH_REDIS_REST_URL`/`TOKEN`, o jogo continua funcionando exatamente como antes, salvando só em `DATA_DIR/db.json` (bom para local, VPS com disco ou Docker com volume).
 
 ## 🎮 Como jogar
 
@@ -95,14 +118,14 @@ O volume `/app/data` guarda o `db.json`. **Não rode mais de uma réplica/instâ
 
 ### Render (Blueprint)
 
-O repositório inclui `render.yaml` (Docker + disco persistente de 1 GB em `/var/data`). No Render:
+O repositório inclui `render.yaml` (Docker + plano **free** + variáveis do Upstash). No Render:
 
 1. Suba o projeto para um repositório GitHub.
 2. **New → Blueprint** e selecione o repositório.
-3. Informe `ADMIN_PASSWORD` quando solicitado.
+3. Informe `ADMIN_PASSWORD`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (e `UPSTASH_DB_KEY` se quiser personalizar) quando solicitado.
 4. Após o deploy, acesse `https://SEU-SERVICO.onrender.com` e `/admin`.
 
-O blueprint usa plano `starter` porque discos persistentes não estão disponíveis no plano gratuito. Para testes rápidos sem disco, você pode trocar `plan` para `free` e remover o bloco `disk` — nesse caso os dados se perdem a cada novo deploy/restart.
+Com o Upstash configurado, os dados ficam salvos mesmo no plano gratuito da Render, que hiberna após 15 minutos sem acesso (a primeira visita depois disso pode levar ~30–60 segundos para acordar). Para não depender de banco externo, use o plano pago Starter com disco persistente em `/var/data` (ajuste `render.yaml` ou o painel).
 
 ### VPS / qualquer Docker
 
@@ -148,7 +171,10 @@ WantedBy=multi-user.target
 
 ## 💾 Backup
 
-Copie `DATA_DIR/db.json` (por exemplo, `/srv/reino-data/db.json` ou o volume `reino-data`). Ele contém jogadores, sessões, eventos, configurações, giros forçados, auditoria e feed. Para restaurar, pare o servidor, substitua o arquivo e inicie novamente.
+- Com Upstash: use o console do Upstash ou `curl -H "Authorization: Bearer $UPSTASH_REDIS_REST_TOKEN" "$UPSTASH_REDIS_REST_URL/get/reino-da-sorte:db"`.
+- Sem Upstash: copie `DATA_DIR/db.json` (por exemplo, `/srv/reino-data/db.json` ou o volume `reino-data`).
+
+O JSON contém jogadores, sessões, eventos, configurações, giros forçados, auditoria e feed. Para restaurar, pare o servidor, substitua o conteúdo (arquivo ou chave do Upstash) e inicie novamente.
 
 ## 🔐 Notas de segurança
 
