@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1a0b38">
+<meta name="theme-color" content="#2f9cf4">
 <meta name="description" content="Reino da Sorte: gire a roleta, construa sua vila, ataque rivais e dispute eventos online.">
 <title>Reino da Sorte</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -97,7 +97,7 @@
     </div>
     <div class="res res-spins">
       <span class="res-ico">⚡</span>
-      <div><small>Giros</small><strong id="spinsVal">0</strong><em id="refillHint"></em></div>
+      <div><small>Giros</small><strong id="spinsVal">0/50</strong><em id="refillHint"></em><span class="spin-meter"><i id="spinMeter"></i></span></div>
     </div>
     <div class="res res-shields">
       <span class="res-ico">🛡️</span>
@@ -107,6 +107,11 @@
 
   <main class="content" id="content">
     <section class="panel active" id="tab-game" aria-label="Jogo">
+      <div class="cm-quickbar">
+        <button class="cm-quick-q loki" id="lokiBtn" type="button" title="Roda de Loki"><span>🎡</span><small>Roda de Loki</small><i class="qdot" id="lokiDot" hidden></i></button>
+        <button class="cm-quick-q tiger" id="tigerBtn" type="button" title="Pet Tigre: dobra as moedas do Ataque"><span>🐯</span><small id="tigerLabel">Tigre x2</small><i class="qdot" id="tigerDot" hidden></i></button>
+        <button class="cm-quick-q cards" id="cardsBtn" type="button" title="Sua coleção de cartas"><span>🃏</span><small id="cardsLabel">Cartas</small></button>
+      </div>
       <div class="featured-events" id="featuredEvents"></div>
 
       <div class="slot-stage">
@@ -120,7 +125,7 @@
             <span class="slot-bet" id="slotBetTag">APOSTA x5</span>
           </div>
           <div class="reels" id="reels">
-            <div class="reel" data-reel="0"><div class="reel-cell">💰</div></div>
+            <div class="reel" data-reel="0"><div class="reel-cell">🪙</div></div>
             <div class="reel" data-reel="1"><div class="reel-cell">🔨</div></div>
             <div class="reel" data-reel="2"><div class="reel-cell">🐷</div></div>
           </div>
