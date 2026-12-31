@@ -26,7 +26,10 @@ const app = {
   offlineToastShown: false,
   lastRefillFetch: 0,
   lastEventFetch: 0,
-  authInfo: null
+  authInfo: null,
+  pendingModalId: null,
+  lokiSpinning: false,
+  choiceBusy: false
 };
 
 /* ------------------------------------------------------------------ */
@@ -430,6 +433,15 @@ function applyState(data) {
     if (!data.events.some((e) => e.id === id)) app.selectedRank = 'global';
   }
   renderAll();
+  const pa = data.user.pendingAction;
+  if (pa && app.pendingModalId !== pa.id && !app.spinning) {
+    app.pendingModalId = pa.id;
+    setTimeout(() => {
+      if (app.data && app.data.user.pendingAction && app.data.user.pendingAction.id === pa.id) openPendingActionModal(app.data.user.pendingAction);
+    }, 320);
+  } else if (!pa) {
+    app.pendingModalId = null;
+  }
   if (firstLoad) { /* first render */ }
 }
 
@@ -492,47 +504,98 @@ function renderHeader() {
 function renderHud() {
   const u = app.data.user;
   $('coinsVal').textContent = fmt(u.coins);
-  $('spinsVal').textContent = fmt(u.spins);
+  const maxSpins = Number(u.maxSpins) || (app.data.config.spinCap || 50);
+  $('spinsVal').textContent = fmt(u.spins) + '/' + fmt(maxSpins);
+  const meter = $('spinMeter');
+  if (meter) meter.style.width = Math.max(0, Math.min(100, Math.round((u.spins / Math.max(1, maxSpins)) * 100))) + '%';
   $('shieldsVal').textContent = String(u.shields);
+  const tiger = $('tigerBtn');
+  if (tiger) {
+    tiger.classList.toggle('active', !!u.tigerActive);
+    $('tigerLabel').textContent = u.tigerActive ? 'Tigre x' + (u.tigerMultiplier || 2) + ' ON' : 'Tigre x' + (u.tigerMultiplier || 2);
+    $('tigerDot').hidden = !u.tigerActive;
+  }
+  const loki = $('lokiBtn');
+  if (loki) {
+    loki.classList.toggle('ready', !!u.lokiAvailable);
+    $('lokiDot').hidden = !u.lokiAvailable;
+  }
+  const cardsEl = $('cardsLabel');
+  if (cardsEl) {
+    const counts = u.cards || {};
+    const total = Object.keys(counts).reduce((s, k) => s + (Number(counts[k]) || 0), 0);
+    cardsEl.textContent = 'Cartas ' + total;
+  }
 }
 
 function renderFeaturedEvents() {
   const root = $('featuredEvents');
   const events = app.data.events || [];
   if (!events.length) { root.innerHTML = ''; return; }
-  root.innerHTML = events.map((ev) => {
-    const sub = ev.type === 'progress'
-      ? fmt(ev.myPoints) + ' / ' + fmt(ev.goal) + ' pts' + (ev.myClaimed ? ' · resgatado' : '')
-      : 'Torneio · ' + fmt(ev.myPoints) + ' pts' + (ev.myRank ? ' · #' + ev.myRank : '');
-    const pill = ev.eligible ? 'Resgatar' : (ev.type === 'tournament' ? 'Ranking' : 'Participar');
-    return '<button type="button" class="mini-event" style="--evc:' + esc(ev.color) + '" data-goto-events="' + esc(ev.id) + '">' +
-      '<span class="me-ico">' + esc(ev.emoji) + '</span>' +
-      '<span class="me-body"><span class="me-name">' + esc(ev.name) + '</span><span class="me-sub">' + esc(sub) + '</span></span>' +
-      '<span class="me-pill' + (ev.eligible ? ' go' : '') + '">' + pill + '</span></button>';
+  const bars = events.filter((ev) => ev.type === 'bar');
+  const sides = events.filter((ev) => ev.type !== 'bar');
+  let html = bars.map((ev) => {
+    const ms = Array.isArray(ev.milestones) ? ev.milestones : [];
+    const pct = Math.max(0, Math.min(100, Number(ev.progressPct) || 0));
+    const claimable = ms.filter((m) => m.claimable).length;
+    const next = ms.find((m) => !m.claimed) || null;
+    const finallyReached = ms.length && ms.every((m) => m.claimed);
+    const markers = ms.map((m) => {
+      const pos = ev.goal > 0 ? Math.min(100, Math.round((m.points / ev.goal) * 100)) : 0;
+      const cls = m.claimed ? ' claimed' : (m.claimable ? ' claimable' : (m.reached ? ' reached' : ''));
+      return '<span class="bar-ms' + cls + '" style="left:' + pos + '%" title="' + esc((m.label || m.emoji) + ' · ' + m.points + ' pts') + '">' + esc(m.emoji || '🎁') + '</span>';
+    }).join('');
+    return '<div class="bar-event" style="--evc:' + esc(ev.color) + '">' +
+      '<div class="bar-event-head">' +
+        '<span class="bar-event-ico">' + esc(ev.emoji) + '</span>' +
+        '<div class="bar-event-title"><strong>' + esc(ev.name) + '</strong><small>' + esc(next ? 'Próximo: ' + (next.label || 'prêmio') + ' (' + fmt(next.points) + ' pts)' : (finallyReached ? 'Todos os prêmios resgatados!' : 'Barra completa!')) + '</small></div>' +
+        '<span class="bar-event-pts">' + fmt(ev.myPoints) + '/' + fmt(ev.goal) + '</span>' +
+      '</div>' +
+      '<div class="bar-event-track">' +
+        '<div class="bar-event-fill" style="width:' + pct + '%"></div>' + markers +
+      '</div>' +
+      '<div class="bar-event-foot">' +
+        '<span class="bar-event-mult">🎪 Símbolo do evento: 1/2 = 1/2 pts · x3 = 10 pts × aposta</span>' +
+        (claimable > 0
+          ? '<button type="button" class="bar-claim-btn" data-claim-event="' + esc(ev.id) + '">🎁 Resgatar' + (claimable > 1 ? ' (' + claimable + ')' : '') + '</button>'
+          : (ev.endsAt ? '<span class="bar-event-time" data-countdown="' + Number(ev.endsAt) + '">' + esc(remaining(ev.endsAt - Date.now())) + '</span>' : '')) +
+      '</div>' +
+    '</div>';
   }).join('');
+  if (sides.length) {
+    html += '<div class="side-events">' + sides.map((ev) => {
+      const sub = ev.type === 'tournament'
+        ? 'Torneio · ' + fmt(ev.myPoints) + ' pts' + (ev.myRank ? ' · #' + ev.myRank : '')
+        : fmt(ev.myPoints) + ' / ' + fmt(ev.goal) + ' pts' + (ev.myClaimed ? ' · resgatado' : '');
+      const pill = ev.eligible ? 'Resgatar' : (ev.type === 'tournament' ? 'Pódio' : 'Ver');
+      return '<button type="button" class="mini-event" style="--evc:' + esc(ev.color) + '" data-goto-events="' + esc(ev.id) + '">' +
+        '<span class="me-ico">' + esc(ev.emoji) + '</span>' +
+        '<span class="me-body"><span class="me-name">' + esc(ev.name) + '</span><span class="me-sub">' + esc(sub) + '</span></span>' +
+        '<span class="me-pill' + (ev.eligible ? ' go' : '') + '">' + pill + '</span></button>';
+    }).join('') + '</div>';
+  }
+  root.innerHTML = html;
 }
 
 function renderSlotConfig() {
   const cfg = app.data.config;
   $('slotGameName').textContent = String(cfg.gameName || 'Reino da Sorte').toUpperCase();
-  const byId = {};
-  cfg.symbols.forEach((s) => { byId[s.id] = s; });
   const chips = [];
   cfg.symbols.forEach((s) => {
     if (!s.enabled) return;
-    if (s.id === 'coin') chips.push('💰 x3 = ' + fmtFull(s.payout) + 'x');
-    else if (s.id === 'pair') chips.push('');
+    if (s.id === 'coin') chips.push('🪙 x3 = ' + fmtFull(s.payout) + 'x');
+    else if (s.id === 'bag') chips.push('💰 x3 = ' + fmtFull(s.payout) + 'x');
     else if (s.id === 'hammer') chips.push('🔨 Ataque');
-    else if (s.id === 'pig') chips.push('🐷 Roubo');
+    else if (s.id === 'pig') chips.push('🐷 Invasão');
     else if (s.id === 'shield') chips.push('🛡️ +1 escudo');
-    else if (s.id === 'energy') chips.push('⚡ +' + fmtFull(s.payout) + 'x giros');
-    else if (s.id === 'chest') chips.push('🎁 ' + fmtFull(s.payout) + 'x');
+    else if (s.id === 'spins') chips.push('⚡ +' + fmtFull(s.payout) + ' giros');
+    else if (s.id === 'event') chips.push('🎪 Evento');
   });
   const pair = cfg.symbols.find((s) => s.id === 'coin');
-  if (pair && pair.enabled && pair.pairPayout > 0) chips.push('💰💰 = ' + fmtFull(pair.pairPayout) + 'x');
+  if (pair && pair.enabled && pair.pairPayout > 0) chips.push('🪙🪙 = ' + fmtFull(pair.pairPayout) + 'x');
   $('slotPaytable').innerHTML = chips.filter(Boolean).map((c) => '<span class="pay-chip">' + esc(c) + '</span>').join('');
   if (!app.spinning) {
-    if (!app.lastSymbols) app.lastSymbols = ['coin', 'hammer', 'pig'];
+    if (!app.lastSymbols || app.lastSymbols.some((id) => !cfg.symbols.some((s) => s.id === id))) app.lastSymbols = ['coin', 'hammer', 'pig'];
     setReels(app.lastSymbols);
   }
 }
@@ -552,29 +615,37 @@ function renderVillage() {
   const nextItem = v.nextItemIndex >= 0 ? v.items[v.nextItemIndex] : null;
   const canBuild = !!nextItem && u.coins >= v.nextItemCost && !app.spinning && !cfg.maintenance;
   const itemsHtml = v.items.map((it, i) => {
+    const prog = Number(it.progress) || 0;
     const isNext = i === v.nextItemIndex && !it.built;
-    const cls = 'v-item' + (it.built ? ' built' : '') + (isNext ? ' next' : '');
+    const cls = 'v-item' + (it.built ? ' built' : '') + (isNext ? ' next' : '') + (prog > 0 && !it.built ? ' building' : '');
+    const pips = Array.from({ length: 6 }, (_, k) => '<i class="' + (k < prog ? 'on' : '') + '"></i>').join('');
     const dis = it.built || !isNext || !canBuild ? ' disabled' : '';
     return '<button type="button" class="' + cls + '" data-vitem="' + i + '"' + dis + '>' +
-      '<span class="vi-emoji">' + esc(it.emoji) + '</span><span class="vi-name">' + esc(it.name) + '</span></button>';
+      '<span class="vi-emoji">' + esc(it.emoji) + '</span><span class="vi-name">' + esc(it.name) + '</span>' +
+      '<span class="vi-stars" aria-label="' + prog + ' de 6 estrelas">' + pips + '</span>' +
+      (it.built ? '<span class="vi-done">⭐ 6/6</span>' : '') + '</button>';
   }).join('');
   let costLabel, btnLabel;
   if (nextItem) {
-    costLabel = '🪙 ' + fmtFull(v.nextItemCost);
+    const prog = Number(nextItem.progress) || 0;
+    costLabel = '🪙 ' + fmtFull(v.nextItemCost) + ' · ⭐ ' + (prog + 1) + '/6';
     btnLabel = u.coins >= v.nextItemCost ? '🔨 Construir' : 'Sem moedas';
   } else {
     costLabel = '✨ Vila completa';
     btnLabel = 'Completa';
   }
+  const villageStars = Number(v.builtSteps) || 0;
+  const goalStars = Number(v.starsGoal) || 30;
   $('villageCard').innerHTML =
     '<div class="village-head">' +
-      '<div><span class="village-kicker">Sua vila · ' + v.builtCount + '/' + v.totalItems + ' construídos</span>' +
+      '<div><span class="village-kicker">Sua vila · ' + v.builtCount + '/' + v.totalItems + ' objetos · ⭐ ' + villageStars + '/' + goalStars + ' estrelas</span>' +
       '<h3><span>Vila ' + v.number + '</span> · ' + esc(v.name) + '</h3></div>' +
       '<div class="stars-chip">⭐ ' + fmt(u.stars) + '</div>' +
     '</div>' +
+    '<div class="village-stars-bar"><i style="width:' + Math.min(100, Math.round((villageStars / Math.max(1, goalStars)) * 100)) + '%"></i></div>' +
     '<div class="village-items">' + itemsHtml + '</div>' +
     '<div class="village-foot">' +
-      '<div class="v-cost"><small>Próxima construção</small><strong>' + (nextItem ? esc(nextItem.emoji) + ' ' + esc(nextItem.name) : 'Tudo construído!') + '</strong><span>' + costLabel + '</span></div>' +
+      '<div class="v-cost"><small>Próxima construção (aperte 6x por objeto)</small><strong>' + (nextItem ? esc(nextItem.emoji) + ' ' + esc(nextItem.name) : 'Tudo construído!') + '</strong><span>' + costLabel + '</span></div>' +
       '<button type="button" class="build-btn" id="buildBtn"' + (canBuild ? '' : ' disabled') + '>' + btnLabel + '</button>' +
     '</div>';
   const bb = $('buildBtn');
@@ -618,7 +689,7 @@ function updateSpinControls() {
 
 function eventCardHTML(ev, ended) {
   const expanded = app.expanded.has(ev.id) || ended;
-  const typeLabel = ev.type === 'progress' ? 'Meta em pontos' : 'Torneio';
+  const typeLabel = ev.type === 'bar' ? 'Barra de prêmios' : (ev.type === 'progress' ? 'Meta em pontos' : 'Torneio');
   const badge = ended ? '<span class="ev-badge ended">Encerrado</span>' : '<span class="ev-badge live">● Ao vivo</span>';
   let timer;
   if (ended) timer = '<div class="ev-timer"><b>Fim</b>' + (ev.endedAt ? shortDate(ev.endedAt) : '—') + '</div>';
@@ -627,7 +698,35 @@ function eventCardHTML(ev, ended) {
 
   let body = '';
   let actions = '';
-  if (ev.type === 'progress') {
+  if (ev.type === 'bar') {
+    const ms = Array.isArray(ev.milestones) ? ev.milestones : [];
+    const pct = Math.max(0, Math.min(100, Number(ev.progressPct) || 0));
+    const claimable = ms.filter((m) => m.claimable).length;
+    const rows = ms.map((m) => {
+      const cls = m.claimed ? 'claimed' : (m.claimable ? 'claimable' : (m.reached ? 'reached' : 'locked'));
+      const parts = [];
+      if (m.spins) parts.push('+' + fmtFull(m.spins) + ' giros');
+      if (m.coins) parts.push('+' + fmtFull(m.coins) + ' moedas');
+      if (m.shields) parts.push('+' + m.shields + ' escudo(s)');
+      if (m.cards) parts.push(m.cards + ' carta(s)');
+      return '<div class="ms-row ' + cls + '"><span class="ms-ico">' + esc(m.emoji || '🎁') + '</span><span class="ms-pts">' + fmt(m.points) + ' pts</span><span class="ms-label">' + esc(m.label || parts.join(', ')) + '</span><span class="ms-state">' + (m.claimed ? '✅' : (m.claimable ? '🎁' : (m.reached ? '✓' : '🔒'))) + '</span></div>';
+    }).join('');
+    body =
+      '<div class="ev-progress">' +
+        '<div class="ev-progress-row"><span>Seus pontos</span><span><b>' + fmt(ev.myPoints) + '</b> / ' + fmt(ev.goal) + ' pts</span></div>' +
+        '<div class="ev-bar"><div class="ev-bar-fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="ev-reward-line">🎪 O símbolo do evento dá 1 pt (1 símbolo), 2 pts (2) ou <b>10 pts × aposta</b> (3 iguais)!</div>' +
+        '<div class="ms-list">' + rows + '</div>' +
+      '</div>';
+    if (!ended) {
+      if (claimable > 0) actions = '<div class="ev-actions"><button type="button" class="ev-btn-claim ready" data-claim="' + esc(ev.id) + '">🎁 Resgatar ' + claimable + ' prêmio(s)</button></div>';
+      else if (ev.myClaimed) actions = '<div class="ev-actions"><button type="button" class="ev-btn-claim" disabled>✅ Todos os prêmios resgatados</button></div>';
+      else {
+        const next = ms.find((m) => !m.claimed);
+        actions = '<div class="ev-actions"><button type="button" class="ev-btn-claim" disabled>' + (next ? 'Faltam ' + fmt(Math.max(0, next.points - ev.myPoints)) + ' pts para "' + esc(next.label || 'próximo prêmio') + '"' : 'Aguardando...') + '</button></div>';
+      }
+    }
+  } else if (ev.type === 'progress') {
     const pct = Math.max(0, Math.min(100, Number(ev.progressPct) || 0));
     body =
       '<div class="ev-progress">' +
@@ -645,13 +744,21 @@ function eventCardHTML(ev, ended) {
     }
   } else {
     const prizes = Array.isArray(ev.prizes) ? ev.prizes : [];
+    const prizeCoins = Array.isArray(ev.prizeCoins) ? ev.prizeCoins : [];
     const medals = ['🥇', '🥈', '🥉', '4º', '5º'];
-    const podium = prizes.map((amt, i) => amt > 0 ? '<span>' + medals[i] + ' ' + fmtFull(amt) + ' ' + rewardWord(ev.prizeType) + '</span>' : '').filter(Boolean).join('<span style="opacity:.4">·</span>');
+    const podium = prizes.map((amt, i) => {
+      const parts = [];
+      if (amt > 0) parts.push(fmtFull(amt) + ' ' + rewardWord(ev.prizeType));
+      if (Number(prizeCoins[i]) > 0) parts.push(fmtFull(prizeCoins[i]) + ' moedas');
+      return parts.length ? '<span>' + medals[i] + ' ' + parts.join(' + ') + '</span>' : '';
+    }).filter(Boolean).join('<span style="opacity:.4">·</span>');
+    const mine = ev.myReward && (ev.myReward.amount > 0 || ev.myReward.coins > 0);
     body =
       '<div class="ev-progress">' +
         '<div class="ev-progress-row"><span>Seus pontos</span><span><b>' + fmt(ev.myPoints) + ' pts</b>' + (ev.myRank ? ' · #' + ev.myRank : '') + '</span></div>' +
         '<div class="ev-reward-line">🏆 Pódio: ' + podium + '</div>' +
-        (ended && ev.myReward ? '<div class="result-hint" style="margin-top:8px">🎉 Você terminou em #' + ev.myRank + ' e ganhou <b>+' + fmtFull(ev.myReward.amount) + ' ' + rewardWord(ev.myReward.type) + '</b>!</div>' : '') +
+        (ended && mine ? '<div class="result-hint" style="margin-top:8px">🎉 Você terminou em #' + ev.myRank + ' e ganhou <b>' +
+          [ev.myReward.amount > 0 ? '+' + fmtFull(ev.myReward.amount) + ' ' + rewardWord(ev.myReward.type) : '', ev.myReward.coins > 0 ? '+' + fmtFull(ev.myReward.coins) + ' moedas' : ''].filter(Boolean).join(' + ') + '</b>!</div>' : '') +
       '</div>';
     if (ev.leaderboard.length) actions = '<div class="ev-actions"><button type="button" class="ev-toggle" data-ev-toggle="' + esc(ev.id) + '">' + (expanded ? 'Ocultar ranking' : '🏆 Ver ranking completo') + '</button></div>';
   }
@@ -662,8 +769,19 @@ function eventCardHTML(ev, ended) {
       const medal = r.rank === 1 ? '🥇' : (r.rank === 2 ? '🥈' : (r.rank === 3 ? '🥉' : '#' + r.rank));
       const isMe = r.userId === app.data.user.id;
       let prize = '';
-      if (ended && r.reward > 0) prize = '<span class="lb-prize">+' + fmtFull(r.reward) + ' ' + rewardWord(r.rewardType || ev.prizeType) + '</span>';
-      else if (!ended && ev.type === 'tournament' && prizes[r.rank - 1] > 0) prize = '<span class="lb-prize">+' + fmtFull(prizes[r.rank - 1]) + ' ' + rewardWord(ev.prizeType) + '</span>';
+      if (ended && (r.reward > 0 || r.rewardCoins > 0)) {
+        const bits = [];
+        if (r.reward > 0) bits.push('+' + fmtFull(r.reward) + ' ' + rewardWord(r.rewardType || ev.prizeType));
+        if (r.rewardCoins > 0) bits.push('+' + fmtFull(r.rewardCoins) + ' moedas');
+        prize = '<span class="lb-prize">' + bits.join(' + ') + '</span>';
+      } else if (!ended && ev.type === 'tournament' && r.rank <= 3) {
+        const pAmt = Number(prizes[r.rank - 1]) || 0;
+        const pCoins = Number((ev.prizeCoins || [])[r.rank - 1]) || 0;
+        const bits = [];
+        if (pAmt > 0) bits.push('+' + fmtFull(pAmt) + ' ' + rewardWord(ev.prizeType));
+        if (pCoins > 0) bits.push('+' + fmtFull(pCoins) + ' moedas');
+        if (bits.length) prize = '<span class="lb-prize">' + bits.join(' + ') + '</span>';
+      }
       return '<div class="lb-row' + (isMe ? ' me' : '') + '"><span class="lb-rank">' + medal + '</span><span class="lb-avatar">' + esc(r.avatar || '🙂') + '</span><span class="lb-name">' + esc(r.name) + (isMe ? ' (você)' : '') + '</span>' + prize + '<span class="lb-pts">' + fmtFull(r.points) + ' pts</span></div>';
     }).join('');
     leader =
@@ -835,7 +953,8 @@ function updateTimers() {
   });
   const cfg = app.data.config, u = app.data.user;
   const hint = $('refillHint');
-  if (cfg.spinRegenSeconds > 0 && u.spins < cfg.spinCap && u.nextRefillAt) {
+  const maxSpins = Number(u.maxSpins) || cfg.spinCap || 50;
+  if (cfg.spinRegenSeconds > 0 && u.spins < maxSpins && u.nextRefillAt) {
     const left = u.nextRefillAt - now;
     if (left > 0) {
       hint.textContent = '+1 em ' + fmtClock(left);
@@ -933,6 +1052,7 @@ async function doSpin() {
     $('resultBanner').textContent = '⚠️ ' + shown;
     if (error.status === 401 || error.status === 403) { clearSession(error.status === 403 ? error.message : 'Sua sessão expirou. Entre novamente.'); return; }
     if (error.status === 503 || (error.data && error.data.maintenance)) { toast(shown, 'bad'); fetchState({ silent: true }); return; }
+    if (error.data && error.data.pendingAction) { toast(shown, 'info', 2200); openPendingActionModal(error.data.pendingAction); return; }
     toast(shown, 'bad');
     sfxError();
     if (app.data) fetchState({ silent: true });
@@ -956,7 +1076,7 @@ async function doSpin() {
     r.classList.toggle('win', !!win);
   });
   const machine = $('slotMachine');
-  const isBig = ['coins', 'chest', 'attack', 'raid', 'energy'].includes(outcome.type) && (outcome.payout + outcome.steal > 0 || outcome.spinsGain > 0);
+  const isBig = ['coins', 'bag', 'attack', 'raid', 'spins', 'event'].includes(outcome.type) && (outcome.payout + outcome.steal > 0 || outcome.spinsGain > 0 || outcome.pendingAction || outcome.type === 'event');
   if (outcome.type !== 'none') {
     machine.classList.remove('shake');
     void machine.offsetWidth;
@@ -965,8 +1085,8 @@ async function doSpin() {
   if (isBig) {
     machine.classList.add('win-glow');
     setTimeout(() => machine.classList.remove('win-glow'), 1800);
-    sfxWin(outcome.type === 'coins' || outcome.type === 'chest');
-    confetti(outcome.type === 'chest' || outcome.type === 'coins' ? 30 : 16);
+    sfxWin(outcome.type === 'coins' || outcome.type === 'bag');
+    confetti(outcome.type === 'bag' || outcome.type === 'coins' || outcome.type === 'event' ? 30 : 16);
   } else if (outcome.type === 'shield') {
     sfxCoin();
   } else {
@@ -975,7 +1095,8 @@ async function doSpin() {
   $('resultBanner').textContent = outcome.icon + ' ' + outcome.message;
   clearIntervalSafe(intervals);
   updateSpinControls();
-  showResultModal(outcome);
+  if (outcome.pendingAction) openPendingActionModal(outcome.pendingAction);
+  else showResultModal(outcome);
 }
 
 function clearIntervalSafe(list) {
@@ -1001,15 +1122,16 @@ function showResultModal(outcome) {
   if (outcome.shieldsGain > 0) chips.push('<span class="reward-chip shield">🛡️ +' + outcome.shieldsGain + ' escudo</span>');
   if (outcome.blocked) chips.push('<span class="reward-chip shield">🛡️ escudo bloqueou</span>');
   if (outcome.destroyedItem) chips.push('<span class="reward-chip">💥 ' + esc(outcome.destroyedItem.emoji) + ' ' + esc(outcome.destroyedItem.name) + ' caiu</span>');
-  if (outcome.eventPoints > 0) chips.push('<span class="reward-chip event">⭐ +' + fmtFull(outcome.eventPoints) + ' pts de evento</span>');
+  if (outcome.eventPoints > 0) chips.push('<span class="reward-chip event">🎪 +' + fmtFull(outcome.eventPoints) + ' pts de evento</span>');
+  if (outcome.guaranteedTriple) chips.push('<span class="reward-chip event">🎯 Trinca garantida do evento!</span>');
   const targetHtml = outcome.target
     ? '<div class="result-target"><span class="rt-av">' + esc(outcome.target.avatar || '🙂') + '</span><span>Alvo: <b>' + esc(outcome.target.name) + '</b> · Vila ' + outcome.target.village + '</span></div>'
     : '';
   const eligible = (data.events || []).filter((ev) => ev.eligible);
   const hint = eligible.length
-    ? '<div class="result-hint">🎁 Você tem ' + eligible.length + ' prêmio(s) de evento para resgatar na aba <b>Eventos</b>!</div>'
+    ? '<div class="result-hint">🎁 Você tem ' + eligible.length + ' prêmio(s) de evento para resgatar na barra ou aba <b>Eventos</b>!</div>'
     : '';
-  const isBig = outcome.type !== 'none' && (outcome.payout + outcome.steal > 0 || outcome.spinsGain > 0 || outcome.shieldsGain > 0);
+  const isBig = outcome.type !== 'none' && (outcome.payout + outcome.steal > 0 || outcome.spinsGain > 0 || outcome.shieldsGain > 0 || outcome.type === 'event');
   const canAgain = u.spins > 0 && !cfg.maintenance;
   const html =
     '<div class="result-emoji">' + esc(outcome.icon) + '</div>' +
@@ -1127,10 +1249,14 @@ async function buildItem() {
       sfxWin(true);
       confetti(36);
       showVillageCompleteModal(data.completed);
+    } else if (data.itemCompleted) {
+      sfxWin(true);
+      confetti(22);
+      toast('⭐ ' + data.item.emoji + ' ' + data.item.name + ' concluído! 6/6 estrelas.', 'good', 3000);
     } else {
       sfxCoin();
-      confetti(10);
-      toast('✅ ' + data.item.emoji + ' ' + data.item.name + ' construído por ' + fmtFull(data.cost) + ' moedas!', 'good', 3000);
+      confetti(8);
+      toast('⭐ +1 estrela em ' + data.item.emoji + ' ' + data.item.name + ' (' + (data.progress || 0) + '/6) · −' + fmtFull(data.cost) + ' moedas', 'good', 2600);
     }
   } catch (err) {
     app.building = false;
@@ -1159,7 +1285,8 @@ async function claimEvent(id) {
   const ev = (app.data.events || []).find((e) => e.id === id);
   if (!ev) return;
   app.claiming = id;
-  const btn = document.querySelector('[data-claim="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+  const sel = '[data-claim="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]';
+  const btn = document.querySelector(sel) || document.querySelector('[data-claim-event="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
   if (btn) { btn.disabled = true; btn.textContent = 'Resgatando...'; }
   try {
     const data = await api('/api/events/' + encodeURIComponent(id) + '/claim', { method: 'POST', body: {} });
@@ -1174,6 +1301,23 @@ async function claimEvent(id) {
   }
 }
 function showEventRewardModal(reward, eventName) {
+  if (reward && reward.type === 'bar') {
+    const lines = [];
+    if (reward.spins) lines.push('<div class="reward-line"><span class="rl-ico">⚡</span><span>Giros</span><b>+' + fmtFull(reward.spins) + '</b></div>');
+    if (reward.coins) lines.push('<div class="reward-line"><span class="rl-ico">🪙</span><span>Moedas</span><b>+' + fmtFull(reward.coins) + '</b></div>');
+    if (reward.shields) lines.push('<div class="reward-line"><span class="rl-ico">🛡️</span><span>Escudo(s)</span><b>+' + reward.shields + '</b></div>');
+    const cards = Array.isArray(reward.cards) ? reward.cards : [];
+    const cardsHtml = cards.length
+      ? '<div class="draw-cards">' + cards.map((c) => '<div class="draw-card rarity-' + esc(c.rarity) + '"><span>' + esc(c.emoji) + '</span><strong>' + esc(c.name) + '</strong><small>' + esc(c.rarity) + '</small></div>').join('') + '</div>'
+      : '';
+    openModal(
+      '<div class="reward-hero"><span class="rh-emoji">' + esc((reward.milestone && reward.milestone.emoji) || '🎁') + '</span><h2>' + (reward.allClaimed ? 'Barra completa!' : 'Prêmio da barra!') + '</h2><p>' + esc(eventName || '') + ' · ' + esc((reward.milestone && reward.milestone.label) || '') + '</p></div>' +
+      '<div class="reward-list">' + lines.join('') + '</div>' + cardsHtml +
+      '<div class="modal-actions"><button type="button" class="btn btn-primary" data-close>Continuar</button></div>',
+      { className: 'result-card big' }
+    );
+    return;
+  }
   const icon = rewardIcon(reward.type);
   openModal(
     '<div class="reward-hero"><span class="rh-emoji">🎁</span><h2>Prêmio resgatado!</h2><p>Você completou o evento <b>' + esc(eventName || '') + '</b>.</p></div>' +
@@ -1248,6 +1392,226 @@ function openProfileModal() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Ataque / Invasão interativos                                        */
+/* ------------------------------------------------------------------ */
+
+function openPendingActionModal(pa) {
+  if (!pa || !app.data) return;
+  if (app.pendingModalId === pa.id && document.querySelector('[data-pending-id="' + pa.id + '"]')) return;
+  app.pendingModalId = pa.id;
+  const isAttack = pa.kind === 'attack';
+  const options = (pa.options || []).map((o) => {
+    if (isAttack) {
+      return '<button type="button" class="atk-building" data-choice="' + o.index + '" title="' + esc(o.name) + '">' +
+        '<span class="ab-emoji">' + esc(o.emoji) + '</span><strong>' + esc(o.name) + '</strong><small>🪙 ?</small></button>';
+    }
+    return '<button type="button" class="raid-hole" data-choice="' + o.index + '">' +
+      '<span class="rh-hole">🕳️</span><strong>' + esc(o.name) + '</strong><small>🐷 cavar aqui</small></button>';
+  }).join('');
+  const tigerNote = isAttack && pa.tigerActive ? '<div class="action-note tiger">🐯 Tigre ativo: recompensa x' + (Number(pa.tigerMultiplier) || 2) + '</div>' : '';
+  const html =
+    '<div class="action-scene ' + (isAttack ? 'attack' : 'raid') + '" data-pending-id="' + esc(pa.id) + '">' +
+      '<div class="action-sky"><span class="as-cloud c1">☁️</span><span class="as-cloud c2">☁️</span></div>' +
+      '<div class="action-head"><span class="ah-ico">' + (isAttack ? '🔨' : '🐷') + '</span>' +
+        '<h2>' + (isAttack ? 'Ataque ao reino de ' : 'Invasão à vila de ') + esc(pa.target.name) + ' ' + esc(pa.target.avatar || '') + '</h2>' +
+        '<p>' + (isAttack ? 'Escolha uma das 5 construções para atingir com o raio. Quanto melhor a escolha, mais moedas!' : 'Escolha uma das 3 covas para cavar e achar moedas escondidas!') + '</p>' +
+        '<span class="ah-meta">Vila ' + esc(pa.target.village) + ' · ' + esc(pa.target.themeName || '') + ' · aposta x' + fmt(pa.bet) + '</span>' +
+        tigerNote +
+      '</div>' +
+      '<div class="action-village ' + (isAttack ? 'attack-grid' : 'raid-grid') + '">' + options + '</div>' +
+      '<div class="action-foot"><button type="button" class="btn btn-secondary btn-sm" id="pendingCancelBtn">🏳️ Desistir da ação</button></div>' +
+    '</div>';
+  openModal(html, { className: 'action-card' });
+  const root = $('modalRoot');
+  root.querySelectorAll('[data-choice]').forEach((b) => b.addEventListener('click', () => choosePendingAction(pa, Number(b.dataset.choice), b)));
+  const cancel = $('pendingCancelBtn');
+  if (cancel) cancel.addEventListener('click', cancelPendingActionUI);
+}
+
+async function choosePendingAction(pa, choice, btn) {
+  if (app.choiceBusy) return;
+  app.choiceBusy = true;
+  const isAttack = pa.kind === 'attack';
+  document.querySelectorAll('[data-choice]').forEach((b) => { b.disabled = true; });
+  if (btn) btn.classList.add(isAttack ? 'struck' : 'digging');
+  if (btn) {
+    const fx = document.createElement('span');
+    fx.className = isAttack ? 'strike-fx' : 'dig-fx';
+    fx.textContent = isAttack ? '⚡' : '💥';
+    btn.appendChild(fx);
+  }
+  sfxClick();
+  try {
+    const res = await api('/api/game/action', { method: 'POST', body: { kind: pa.kind, actionId: pa.id, choice: choice } });
+    await wait(1200);
+    app.choiceBusy = false;
+    app.pendingModalId = null;
+    if (res.state) applyState(res.state);
+    sfxWin(true);
+    confetti(isAttack ? 30 : 22);
+    showPendingResultModal(res.result);
+  } catch (err) {
+    await wait(350);
+    app.choiceBusy = false;
+    app.pendingModalId = null;
+    closeModal();
+    if (err.data && err.data.state) applyState(err.data.state);
+    handleActionError(err);
+    if (app.data) fetchState({ silent: true });
+  }
+}
+
+async function cancelPendingActionUI() {
+  if (app.choiceBusy) return;
+  try {
+    const res = await api('/api/game/pending/cancel', { method: 'POST', body: {} });
+    app.pendingModalId = null;
+    closeModal();
+    if (res.state) applyState(res.state);
+    toast('Você desistiu da ação pendente.', 'info', 2200);
+  } catch (err) { handleActionError(err); }
+}
+
+function showPendingResultModal(r) {
+  const isAttack = r.kind === 'attack';
+  const chips = ['<span class="reward-chip">🪙 +' + fmtFull(r.reward) + ' moedas</span>'];
+  if (r.tigerApplied) chips.push('<span class="reward-chip tiger">🐯 Tigre x' + r.tigerMultiplier + '</span>');
+  if (r.blockedByShield) chips.push('<span class="reward-chip shield">🛡️ Escudo absorveu metade</span>');
+  const targetLine = r.target ? '<div class="result-target"><span class="rt-av">' + esc(r.target.avatar || '🙂') + '</span><span>Alvo: <b>' + esc(r.target.name) + '</b></span></div>' : '';
+  const canAgain = app.data && app.data.user.spins > 0 && !app.data.config.maintenance;
+  openModal(
+    '<div class="result-emoji">' + (isAttack ? '⚡' : '💎') + '</div>' +
+    '<h2 class="result-title">' + (isAttack ? 'Ataque certeiro!' : 'Tesouro encontrado!') + '</h2>' +
+    '<p class="result-msg">' + (isAttack ? 'Você atingiu ' : 'Você cavou ') + '<b>' + esc(r.option.emoji + ' ' + r.option.name) + '</b>' +
+      (isAttack ? ' na vila de ' : ' e achou moedas na vila de ') + '<b>' + esc(r.target ? r.target.name : '') + '</b>!</p>' +
+    targetLine +
+    '<div class="reward-chips">' + chips.join('') + '</div>' +
+    '<div class="modal-actions">' +
+      (canAgain ? '<button type="button" class="btn btn-primary" id="resultAgain">🎰 Girar de novo</button>' : '') +
+      '<button type="button" class="btn btn-secondary" data-close>Continuar</button>' +
+    '</div>',
+    { className: 'result-card big' }
+  );
+  const again = $('resultAgain');
+  if (again) again.addEventListener('click', () => { closeModal(); setTimeout(doSpin, 80); });
+}
+
+/* ------------------------------------------------------------------ */
+/* A Roda de Loki                                                      */
+/* ------------------------------------------------------------------ */
+
+function openLokiModal() {
+  if (!app.data) return;
+  const u = app.data.user;
+  const segs = app.data.lokiWheel || [];
+  if (!segs.length) { toast('A Roda de Loki ainda não está disponível.', 'info'); return; }
+  const n = segs.length;
+  const step = 360 / n;
+  const grad = segs.map((s, i) => s.color + ' ' + (i * step) + 'deg ' + ((i + 1) * step) + 'deg').join(', ');
+  const labels = segs.map((s, i) => {
+    const ang = i * step + step / 2;
+    return '<span class="loki-seg" style="transform: rotate(' + ang + 'deg)"><span class="loki-seg-inner" style="transform: rotate(' + (-ang) + 'deg)"><b>' + esc(s.emoji) + '</b><small>' + esc(s.label) + '</small></span></span>';
+  }).join('');
+  app.lokiRotation = 0;
+  const ready = !!u.lokiAvailable;
+  const info = ready ? 'Você tem 1 giro grátis disponível!' : 'Próxima rodada em ' + esc(remaining(u.lokiReadyAt - Date.now()));
+  openModal(
+    '<div class="loki-modal">' +
+      '<div class="loki-head"><span class="lh-ico">🎡</span><div><h2>A Roda de Loki</h2><p>Gire a roda mágica do Loki e leve um prêmio especial!</p></div><button type="button" class="modal-close" data-close aria-label="Fechar">✕</button></div>' +
+      '<div class="loki-stage">' +
+        '<div class="loki-pointer">🔺</div>' +
+        '<div class="loki-wheel" id="lokiWheel" style="background:conic-gradient(' + grad + ')">' + labels + '</div>' +
+        '<div class="loki-hub">🎭</div>' +
+      '</div>' +
+      '<div class="loki-info" id="lokiInfo">' + info + '</div>' +
+      '<div class="modal-actions"><button type="button" class="btn btn-primary" id="lokiSpinBtn"' + (ready ? '' : ' disabled') + '>' + (ready ? '🎡 Girar a Roda de Loki' : '⏳ Aguarde a recarga') + '</button><button type="button" class="btn btn-secondary" data-close>Fechar</button></div>' +
+    '</div>',
+    { className: 'loki-card' }
+  );
+  const btn = $('lokiSpinBtn');
+  if (btn) btn.addEventListener('click', spinLokiWheelUI);
+}
+
+async function spinLokiWheelUI() {
+  if (!app.data || app.lokiSpinning) return;
+  const u = app.data.user;
+  if (!u.lokiAvailable) { toast('A Roda de Loki ainda está carregando.', 'bad'); return; }
+  app.lokiSpinning = true;
+  const btn = $('lokiSpinBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '🎡 Girando...'; }
+  sfxSpin();
+  try {
+    const data = await api('/api/game/loki', { method: 'POST', body: {} });
+    const wheel = $('lokiWheel');
+    const segs = app.data.lokiWheel || [];
+    const step = 360 / Math.max(1, segs.length);
+    const idx = Number(data.index) || 0;
+    const target = 360 * 6 + (360 - (idx * step + step / 2));
+    if (wheel) {
+      wheel.style.transition = 'transform 3.8s cubic-bezier(.12,.74,.12,1)';
+      wheel.style.transform = 'rotate(' + target + 'deg)';
+    }
+    await wait(3950);
+    app.lokiSpinning = false;
+    if (data.state) applyState(data.state);
+    sfxWin(true);
+    confetti(34);
+    const prize = data.prize || {};
+    const cards = Array.isArray(prize.cards) ? prize.cards : [];
+    const cardsHtml = cards.length
+      ? '<div class="draw-cards">' + cards.map((c) => '<div class="draw-card rarity-' + esc(c.rarity) + '"><span>' + esc(c.emoji) + '</span><strong>' + esc(c.name) + '</strong><small>' + esc(c.rarity) + '</small></div>').join('') + '</div>'
+      : '';
+    openModal(
+      '<div class="reward-hero"><span class="rh-emoji">' + esc(prize.emoji || '🎁') + '</span><h2>A Roda de Loki parou em...</h2><p><b>' + esc(prize.label || prize.description || 'Prêmio!') + '</b></p></div>' +
+      '<div class="reward-list"><div class="reward-line"><span class="rl-ico">' + esc(prize.emoji || '🎁') + '</span><span>Prêmio</span><b>' + esc(prize.description || prize.label || '') + '</b></div></div>' +
+      cardsHtml +
+      '<div class="modal-actions"><button type="button" class="btn btn-primary" data-close>Continuar</button></div>',
+      { className: 'result-card big' }
+    );
+  } catch (err) {
+    app.lokiSpinning = false;
+    if (err.data && err.data.state) applyState(err.data.state);
+    handleActionError(err);
+    if (app.data) fetchState({ silent: true });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Pet Tigre e cartas                                                  */
+/* ------------------------------------------------------------------ */
+
+async function toggleTigerPet() {
+  if (!app.data) return;
+  const want = !app.data.user.tigerActive;
+  try {
+    const data = await api('/api/game/pet/tiger', { method: 'POST', body: { active: want } });
+    applyState(data.state);
+    sfxCoin();
+    toast(want ? '🐯 Tigre ativado! As moedas do Ataque valem x' + (app.data.user.tigerMultiplier || 2) + '.' : '🐯 Tigre desativado.', want ? 'good' : 'info', 2600);
+  } catch (err) { handleActionError(err); }
+}
+
+function openCardsModal() {
+  if (!app.data) return;
+  const u = app.data.user;
+  const catalog = app.data.cardsCatalog || [];
+  const counts = u.cards || {};
+  let total = 0;
+  const ownedUnique = catalog.filter((c) => (counts[c.id] || 0) > 0).length;
+  const html = catalog.map((c) => {
+    const qty = Number(counts[c.id]) || 0;
+    total += qty;
+    return '<div class="card-item rarity-' + esc(c.rarity) + (qty > 0 ? ' owned' : ' locked') + '">' +
+      '<span class="ci-emoji">' + esc(c.emoji) + '</span><strong>' + esc(c.name) + '</strong><small>' + esc(c.rarity) + (qty > 0 ? ' · x' + qty : ' · não encontrada') + '</small></div>';
+  }).join('');
+  openModal(
+    '<div class="modal-head"><div><h2>🃏 Álbum de cartas</h2><p>' + ownedUnique + '/' + catalog.length + ' cartas diferentes · ' + total + ' carta(s) no total. Ganhe cartas nos baús da barra de eventos e na Roda de Loki!</p></div><button type="button" class="modal-close" data-close aria-label="Fechar">✕</button></div>' +
+    '<div class="cards-grid">' + html + '</div>' +
+    '<div class="modal-actions"><button type="button" class="btn btn-primary" data-close>Fechar</button></div>'
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Event bindings                                                      */
 /* ------------------------------------------------------------------ */
 
@@ -1288,6 +1652,8 @@ function bindEvents() {
     if (b) switchTab(b.dataset.tab);
   });
   $('featuredEvents').addEventListener('click', (e) => {
+    const claim = e.target.closest('[data-claim-event]');
+    if (claim) { claimEvent(claim.dataset.claimEvent); return; }
     const b = e.target.closest('[data-goto-events]');
     if (!b) return;
     switchTab('events');
@@ -1295,6 +1661,12 @@ function bindEvents() {
     if (id) app.expanded.add(id);
     renderEventsTab();
   });
+  const lokiBtn = $('lokiBtn');
+  if (lokiBtn) lokiBtn.addEventListener('click', () => { sfxClick(); openLokiModal(); });
+  const tigerBtn = $('tigerBtn');
+  if (tigerBtn) tigerBtn.addEventListener('click', () => { sfxClick(); toggleTigerPet(); });
+  const cardsBtn = $('cardsBtn');
+  if (cardsBtn) cardsBtn.addEventListener('click', () => { sfxClick(); openCardsModal(); });
   $('eventsList').addEventListener('click', (e) => {
     const claim = e.target.closest('[data-claim]');
     if (claim) { claimEvent(claim.dataset.claim); return; }
